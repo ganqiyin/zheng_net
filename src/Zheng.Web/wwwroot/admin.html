@@ -172,6 +172,9 @@ async function renderList(key) {
     <th>操作</th></tr></thead><tbody>${rows.map(row => `<tr>${cols.map(c => `<td>${esc(String(row[c] ?? '').slice(0, 160))}</td>`).join('')}
     <td class="actions">${res.readonly ? '' : `<a class="btn ghost small" href="/manage/${key}/update/${row[idKey]}">编辑</a>
     <button class="btn danger small" onclick="removeRow('${key}','${row[idKey]}')">删除</button>`}
+    ${key === 'user' ? `<a class="btn ghost small" href="/manage/user/organization/${row[idKey]}">组织</a>
+    <a class="btn ghost small" href="/manage/user/role/${row[idKey]}">角色</a>
+    <a class="btn ghost small" href="/manage/user/permission/${row[idKey]}">权限</a>` : ''}
     ${key === 'role' ? `<a class="btn ghost small" href="/manage/role/permission/${row[idKey]}">权限</a>` : ''}</td></tr>`).join('')}</tbody></table></div>`
     : '<div class="empty">暂无数据</div>';
   shell(key, res.label, `<div class="card">${toolbar}${table}</div>`);
@@ -223,7 +226,7 @@ async function renderRolePermission(id) {
     <div class="actions" style="margin-top:14px"><button class="btn" id="savePerm">保存权限</button>
     <a class="btn ghost" href="/manage/role/index">返回列表</a></div><div class="msg" id="formMsg"></div></div>`);
   document.getElementById('savePerm').addEventListener('click', async () => {
-    const datas = [...document.querySelectorAll('.perm-check')].map(el => ({
+    const datas = [...document.querySelectorAll('.perm-check:not(:disabled)')].map(el => ({
       id: Number(el.dataset.id), checked: el.checked
     }));
     const data = await api(`/manage/role/permission/${id}`, {
@@ -234,10 +237,67 @@ async function renderRolePermission(id) {
     if (data && data.code === 1) alert('权限已保存'); else alert((data && data.message) || '保存失败');
   });
 }
+async function saveAssignment(url, body) {
+  const data = await api(url, { method: 'POST', body });
+  if (data && data.code === 1) alert('保存成功'); else alert((data && data.message) || '保存失败');
+}
+async function renderUserOrganizations(id) {
+  const data = await api(`/manage/user/organization/${id}`);
+  const selected = new Set(data.userOrganizations || []);
+  const items = (data.organizations || []).map(o => `<label style="display:block;padding:5px 0">
+    <input type="checkbox" name="organizationId" value="${o.organizationId}" ${selected.has(o.organizationId) ? 'checked' : ''}> ${esc(o.name)} <span class="badge">#${o.organizationId}</span></label>`).join('') || '<div class="empty">暂无组织</div>';
+  shell('user', `用户组织 · 用户 #${id}`, `<div class="card"><form id="assignForm">${items}
+    <div class="actions" style="margin-top:14px"><button class="btn" type="submit">保存组织</button>
+    <a class="btn ghost" href="/manage/user/index">返回用户列表</a></div></form></div>`);
+  document.getElementById('assignForm').addEventListener('submit', ev => {
+    ev.preventDefault();
+    saveAssignment(`/manage/user/organization/${id}`, new FormData(ev.target));
+  });
+}
+async function renderUserRoles(id) {
+  const data = await api(`/manage/user/role/${id}`);
+  const selected = new Set(data.userRoles || []);
+  const items = (data.roles || []).map(r => `<label style="display:block;padding:5px 0">
+    <input type="checkbox" name="roleId" value="${r.roleId}" ${selected.has(r.roleId) ? 'checked' : ''}> ${esc(r.title || r.name)} <span class="badge">${esc(r.name || '')}</span></label>`).join('') || '<div class="empty">暂无角色</div>';
+  shell('user', `用户角色 · 用户 #${id}`, `<div class="card"><form id="assignForm">${items}
+    <div class="actions" style="margin-top:14px"><button class="btn" type="submit">保存角色</button>
+    <a class="btn ghost" href="/manage/user/index">返回用户列表</a></div></form></div>`);
+  document.getElementById('assignForm').addEventListener('submit', ev => {
+    ev.preventDefault();
+    saveAssignment(`/manage/user/role/${id}`, new FormData(ev.target));
+  });
+}
+async function renderUserPermissions(id, type = 1) {
+  const body = new FormData();
+  body.append('type', String(type));
+  const tree = await api(`/manage/permission/user/${id}`, { method: 'POST', body });
+  shell('user', `用户权限 · 用户 #${id}`, `<div class="card">
+    <div class="toolbar"><span>权限类型：
+      <select id="permType" style="padding:5px 8px;border:1px solid #e5e7eb;border-radius:6px">
+        <option value="1" ${type === 1 ? 'selected' : ''}>增加权限</option>
+        <option value="-1" ${type === -1 ? 'selected' : ''}>排除权限</option>
+      </select></span></div>
+    <div id="tree">${renderTree(tree)}</div>
+    <div class="actions" style="margin-top:14px"><button class="btn" id="savePerm">保存权限</button>
+    <a class="btn ghost" href="/manage/user/index">返回用户列表</a></div></div>`);
+  document.getElementById('permType').addEventListener('change', ev => renderUserPermissions(id, Number(ev.target.value)));
+  document.getElementById('savePerm').addEventListener('click', () => {
+    const datas = [...document.querySelectorAll('.perm-check:not(:disabled)')].map(el => ({
+      id: Number(el.dataset.id), checked: el.checked, type
+    }));
+    saveAssignment(`/manage/user/permission/${id}`, 'datas=' + encodeURIComponent(JSON.stringify(datas)));
+  });
+}
 async function renderAdmin() {
   const path = location.pathname;
   if (path === '/manage/index' || path === '/manage' || path === '/') return renderDashboard();
-  let m = path.match(/^\/manage\/role\/permission\/(\d+)/);
+  let m = path.match(/^\/manage\/user\/organization\/(\d+)/);
+  if (m) return renderUserOrganizations(m[1]);
+  m = path.match(/^\/manage\/user\/role\/(\d+)/);
+  if (m) return renderUserRoles(m[1]);
+  m = path.match(/^\/manage\/user\/permission\/(\d+)/);
+  if (m) return renderUserPermissions(m[1], 1);
+  m = path.match(/^\/manage\/role\/permission\/(\d+)/);
   if (m) return renderRolePermission(m[1]);
   m = path.match(/^\/manage\/([a-z]+)\/(index|create|update\/\d+)?/);
   if (!m) return renderDashboard();

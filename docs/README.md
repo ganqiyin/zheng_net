@@ -6,7 +6,7 @@
 
 | 路径 | 说明 |
 | --- | --- |
-| `Zheng.sln` | .NET 10 解决方案（9 个项目） |
+| `Zheng.sln` | .NET 10 解决方案（9 个源码项目 + 1 个 xUnit 测试项目） |
 | `src/Zheng.Common` | 公共层：`BaseResult`、校验器、分页器、MD5、雪花算法、请求工具、管理界面渲染器 |
 | `src/Zheng.Data` | 数据层：`ZhengDbContext`、36 张表实体、EF Core 通用 `BaseService<T>` |
 | `src/Zheng.Upms` | UPMS 模块：SSO 单点登录、RBAC 权限、用户/角色/组织/系统/日志/会话 |
@@ -16,6 +16,7 @@
 | `src/Zheng.Oss` | OSS 模块：阿里云 OSS 直传 Policy、回调、演示接口 |
 | `src/Zheng.Platform` | Api / Message / Wechat / Demo 模块（SignalR 消息推送、测试接口、演示接口） |
 | `src/Zheng.Web` | ASP.NET Core 10 宿主：Cookie 认证、权限过滤、操作日志、内置管理后台、SignalR、数据库初始化 |
+| `tests/Zheng.Tests` | xUnit 自动化测试：工具类、认证、权限计算/排除、权限树、用户权限隔离等 14 个用例 |
 | `sql/zheng.sql` | 适配 MySQL 8.4 的建表 + 初始化脚本（36 张表） |
 | `sql/seed-data.sql` | 供 SQLite 首次启动自动导入的 291 条种子数据（显式列名） |
 | `docs/` | 架构、模块对照、数据库、API、部署验证与差异说明 |

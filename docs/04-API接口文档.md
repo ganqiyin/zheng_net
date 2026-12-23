@@ -16,6 +16,7 @@
 - **请求编码**：与原 Spring MVC 表单提交一致，参数使用 `application/x-www-form-urlencoded` 或 query string（POST 创建/更新、权限分配、SSO 登录等）；`POST /message/publish` 使用 `application/json`。批量 ID 路径参数 `{ids}` 支持 `1-2-3`（原项目格式）与 `1,2,3`。
 - **认证方式**：Cookie `zheng-upms-server-session-id`（登录 `/sso/login` 后由服务端签发，HttpOnly）。需登录的接口未登录时返回 `401 {"code":401,"message":"未登录","data":null}`；AJAX 请求（带 `X-Requested-With: XMLHttpRequest` 或 `Accept: application/json`）直接返回 JSON，普通浏览器 GET 访问会 302 跳转 `/sso/login`。
 - **权限校验**：后台接口带权限标识，用户不具备对应权限时返回 `403 {"code":403,"message":"无权限","data":"权限值"}`。
+- **视图接口与 JSON 扩展**：原 JSP 视图路径（如 `/manage/*/index`、`create`、`update`、`/manage/user/organization/{id}`、`/manage/user/role/{id}`、`/manage/role/permission/{id}`）在浏览器直接访问时返回内置 SPA HTML；其中 `GET /manage/user/organization/{id}` 与 `GET /manage/user/role/{id}` 带 `X-Requested-With: XMLHttpRequest` 时返回页面回显所需的 JSON 数据。
 
 ## 2. SSO 单点登录
 
@@ -84,9 +85,11 @@ Location: /manage/index?upms_code=eb4c7333-9a87-4074-831a-c4f44b890df3&upms_user
 | GET | `/manage/user/delete/{ids}` | `upms:user:delete` | 批量删除 |
 | GET | `/manage/user/update/{id}` | `upms:user:update` | 修改页（SPA） |
 | POST | `/manage/user/update/{id}` | `upms:user:update` | 修改；校验 `username`、`realname`；忽略密码字段 |
-| GET/POST | `/manage/user/organization/{id}` | `upms:user:organization` | GET 返回分配页；POST 表单多值 `organizationId`，先清空后重建用户组织 |
-| GET/POST | `/manage/user/role/{id}` | `upms:user:role` | GET 返回分配页；POST 表单多值 `roleId`，先清空后重建用户角色 |
-| GET/POST | `/manage/user/permission/{id}` | `upms:user:permission` | GET 返回分配页；POST `datas=[{"id":..,"checked":true,"type":1}]` 维护用户增/减权限 |
+| GET | `/manage/user/organization/{id}` | `upms:user:organization` | 普通请求返回分配页（SPA）；带 `X-Requested-With: XMLHttpRequest` 时返回 JSON 扩展 `{ organizations, userOrganizations }` 供页面回显 |
+| POST | `/manage/user/organization/{id}` | `upms:user:organization` | 表单多值 `organizationId`，先清空后重建用户组织；返回 `{code:1,message:"success",data:""}` |
+| GET | `/manage/user/role/{id}` | `upms:user:role` | 普通请求返回分配页（SPA）；带 `X-Requested-With: XMLHttpRequest` 时返回 JSON 扩展 `{ roles, userRoles }` 供页面回显 |
+| POST | `/manage/user/role/{id}` | `upms:user:role` | 表单多值 `roleId`，先清空后重建用户角色；返回 `{code:1,message:"success",data:""}` |
+| GET/POST | `/manage/user/permission/{id}` | `upms:user:permission` | GET 返回分配页（SPA，内置 增加权限 type=1 / 排除权限 type=-1 切换）；POST `datas=[{"id":..,"checked":true,"type":1}]` 维护当前用户增/减权限（删除仅作用于当前 `user_id`） |
 
 ### 3.3 组织 `/manage/organization`
 

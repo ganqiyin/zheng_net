@@ -40,7 +40,17 @@ public class UpmsUserController : UpmsManageBaseController
     [HttpGet("/manage/user/organization/{id:int}")]
     [RequiresPermissions("upms:user:organization")]
     [ApiOperation("用户组织")]
-    public IActionResult OrganizationGet(int id) => Spa();
+    public async Task<IActionResult> OrganizationGet(int id)
+    {
+        if (IsAjax(Request))
+        {
+            var organizations = await _upmsOrganizationService.SelectListAsync(null, "organizationId", "asc");
+            var userOrganizations = await _db.UpmsUserOrganizations.AsNoTracking()
+                .Where(uo => uo.UserId == id).Select(uo => uo.OrganizationId).ToListAsync();
+            return Ok(new { organizations, userOrganizations });
+        }
+        return Spa();
+    }
 
     [HttpPost("/manage/user/organization/{id:int}")]
     [RequiresPermissions("upms:user:organization")]
@@ -57,7 +67,17 @@ public class UpmsUserController : UpmsManageBaseController
     [HttpGet("/manage/user/role/{id:int}")]
     [RequiresPermissions("upms:user:role")]
     [ApiOperation("用户角色")]
-    public IActionResult RoleGet(int id) => Spa();
+    public async Task<IActionResult> RoleGet(int id)
+    {
+        if (IsAjax(Request))
+        {
+            var roles = await _upmsRoleService.SelectListAsync(null, "roleId", "asc");
+            var userRoles = await _db.UpmsUserRoles.AsNoTracking()
+                .Where(ur => ur.UserId == id && ur.RoleId != null).Select(ur => ur.RoleId!.Value).ToListAsync();
+            return Ok(new { roles, userRoles });
+        }
+        return Spa();
+    }
 
     [HttpPost("/manage/user/role/{id:int}")]
     [RequiresPermissions("upms:user:role")]

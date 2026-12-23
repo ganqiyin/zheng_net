@@ -311,11 +311,10 @@ public class UpmsUserPermissionService : BaseService<UpmsUserPermission>
             }
             else
             {
-                // 镜像原逻辑：删除该权限+类型的记录
-                var toDelete = await Db.UpmsUserPermissions.AnyAsync(up =>
-                    up.PermissionId == item.Id && up.Type == type)
-                    ? await Db.UpmsUserPermissions.Where(up => up.PermissionId == item.Id && up.Type == type).ToListAsync()
-                    : new List<UpmsUserPermission>();
+                // 删除当前用户该权限+类型的记录（修正：限定 user_id，避免影响其他用户）
+                var toDelete = await Db.UpmsUserPermissions
+                    .Where(up => up.UserId == id && up.PermissionId == item.Id && up.Type == type)
+                    .ToListAsync();
                 if (toDelete.Count > 0)
                 {
                     Db.UpmsUserPermissions.RemoveRange(toDelete);

@@ -6,6 +6,7 @@
 
 ```powershell
 dotnet build Zheng.sln
+dotnet test tests\Zheng.Tests\Zheng.Tests.csproj
 cd src/Zheng.Web
 dotnet run --urls http://127.0.0.1:5005
 ```
