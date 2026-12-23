@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Zheng.Cms</RootNamespace>
+    <AssemblyName>Zheng.Cms</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Zheng.Common\Zheng.Common.csproj" />
+    <ProjectReference Include="..\Zheng.Data\Zheng.Data.csproj" />
+    <ProjectReference Include="..\Zheng.Upms\Zheng.Upms.csproj" />
+  </ItemGroup>
+
+</Project>

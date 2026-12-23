@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Zheng.Ucenter</RootNamespace>
+    <AssemblyName>Zheng.Ucenter</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Zheng.Common\Zheng.Common.csproj" />
+    <ProjectReference Include="..\Zheng.Data\Zheng.Data.csproj" />
+  </ItemGroup>
+
+</Project>

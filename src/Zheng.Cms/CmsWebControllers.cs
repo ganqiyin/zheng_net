@@ -1,0 +1,273 @@
+using Microsoft.AspNetCore.Mvc;
+using Zheng.Common;
+using Zheng.Data.Entities;
+
+namespace Zheng.Cms;
+
+/// <summary>
+/// CMS 前台控制器基类。原项目返回 Thymeleaf 视图，.NET 端以等价 JSON 数据结构返回（字段与模板模型一致）。
+/// </summary>
+public abstract class CmsWebBaseController : ControllerBase
+{
+    protected readonly CmsArticleService ArticleService;
+    protected readonly CmsCategoryService CategoryService;
+    protected readonly CmsTagService TagService;
+    protected readonly CmsSystemService SystemService;
+    protected readonly CmsCommentService CommentService;
+
+    protected CmsWebBaseController(CmsArticleService articleService, CmsCategoryService categoryService,
+        CmsTagService tagService, CmsSystemService systemService, CmsCommentService commentService)
+    {
+        ArticleService = articleService;
+        CategoryService = categoryService;
+        TagService = tagService;
+        SystemService = systemService;
+        CommentService = commentService;
+    }
+
+    protected async Task<object> HomeDataAsync(int page, string sort, string order)
+    {
+        if (page < 1) page = 1;
+        var systems = await SystemService.SelectListAsync(null, "orders", "asc");
+        var categories = await CategoryService.SelectListAsync(null, "orders", "asc");
+        var tags = await TagService.SelectListAsync(null, "orders", "asc");
+        return new { systems, categories, tags };
+    }
+
+    protected async Task<object> IndexDataAsync(string code, int page, string sort, string order)
+    {
+        if (page < 1) page = 1;
+        if (string.IsNullOrWhiteSpace(sort)) sort = "orders";
+        if (string.IsNullOrWhiteSpace(order)) order = "desc";
+        var system = await SystemService.SelectFirstAsync(s => s.Code == code);
+        if (system == null) return new { system = (CmsSystem)null, categories = new List<CmsCategory>(), tags = new List<CmsTag>(), articles = new List<CmsArticle>(), total = 0L, page, rows = 10 };
+        var categories = await CategoryService.SelectListAsync(c => c.SystemId == system.SystemId, "orders", "asc");
+        var tags = await TagService.SelectListAsync(t => t.SystemId == system.SystemId, "orders", "asc");
+        var offset = (page - 1) * 10;
+        var articles = await ArticleService.SelectByOffsetAsync(offset, 10,
+            a => a.Status == 1 && a.SystemId == system.SystemId, sort, order);
+        var total = await ArticleService.CountAsync(a => a.Status == 1 && a.SystemId == system.SystemId);
+        return new { system, categories, tags, articles, total, page, rows = 10 };
+    }
+
+    protected async Task<object> CategoryDataAsync(string code, string alias, int page)
+    {
+        if (page < 1) page = 1;
+        var system = await SystemService.SelectFirstAsync(s => s.Code == code);
+        var category = system == null ? null : await CategoryService.SelectFirstAsync(c => c.SystemId == system.SystemId && c.Alias == alias);
+        if (category == null) return new { system, category, articles = new List<CmsArticle>(), total = 0L, page, rows = 10 };
+        var offset = (page - 1) * 10;
+        var articles = await ArticleService.SelectCmsArticlesByCategoryIdAsync(category.CategoryId, offset, 10);
+        var total = await ArticleService.CountByCategoryIdAsync(category.CategoryId);
+        return new { system, category, articles, total, page, rows = 10 };
+    }
+
+    protected async Task<object> TagDataAsync(string code, string alias, int page)
+    {
+        if (page < 1) page = 1;
+        var system = await SystemService.SelectFirstAsync(s => s.Code == code);
+        var tag = system == null ? null : await TagService.SelectFirstAsync(t => t.SystemId == system.SystemId && t.Alias == alias);
+        if (tag == null) return new { system, tag, articles = new List<CmsArticle>(), total = 0L, page, rows = 10 };
+        var offset = (page - 1) * 10;
+        var articles = await ArticleService.SelectCmsArticlesByTagIdAsync(tag.TagId, offset, 10);
+        var total = await ArticleService.CountByTagIdAsync(tag.TagId);
+        return new { system, tag, articles, total, page, rows = 10 };
+    }
+
+    protected async Task<object> ArticleDataAsync(string code, int articleId)
+    {
+        var article = await ArticleService.SelectByPrimaryKeyAsync(articleId);
+        var system = await SystemService.SelectFirstAsync(s => s.Code == code);
+        List<CmsComment> comments;
+        if (system == null)
+        {
+            comments = new List<CmsComment>();
+        }
+        else
+        {
+            var systemId = system.SystemId;
+            comments = await CommentService.SelectListAsync(c => c.SystemId == systemId && c.ArticleId == articleId && c.Status == 1, "ctime", "desc");
+        }
+        return new { article, system, comments };
+    }
+
+    protected async Task<object> AddCommentAsync(string code, int articleId, CmsComment cmsComment)
+    {
+        var system = await SystemService.SelectFirstAsync(s => s.Code == code);
+        cmsComment.Ctime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        cmsComment.ArticleId = articleId;
+        cmsComment.UserId = 1;
+        cmsComment.Status = 1;
+        cmsComment.Ip = RequestUtil.GetIpAddr(HttpContext);
+        cmsComment.Agent = Request.Headers["User-Agent"].FirstOrDefault();
+        cmsComment.SystemId = system?.SystemId;
+        var count = await CommentService.InsertSelectiveAsync(cmsComment);
+        return new CmsResult(CmsResultConstant.SUCCESS, count);
+    }
+}
+
+public class CmsIndexController : CmsWebBaseController
+{
+    public CmsIndexController(CmsArticleService articleService, CmsCategoryService categoryService,
+        CmsTagService tagService, CmsSystemService systemService, CmsCommentService commentService)
+        : base(articleService, categoryService, tagService, systemService, commentService) { }
+
+    [HttpGet("/")]
+    [ApiOperation("网站首页")]
+    public Task<object> Index() => HomeDataAsync(1, "orders", "asc");
+}
+
+public class BlogController : CmsWebBaseController
+{
+    private const string Code = "blog";
+
+    public BlogController(CmsArticleService articleService, CmsCategoryService categoryService,
+        CmsTagService tagService, CmsSystemService systemService, CmsCommentService commentService)
+        : base(articleService, categoryService, tagService, systemService, commentService) { }
+
+    [HttpGet("/blog")]
+    public Task<object> Index(int page = 1, string sort = "orders", string order = "desc")
+        => IndexDataAsync(Code, page, sort, order);
+
+    [HttpGet("/blog/category/{alias}")]
+    public Task<object> Category(string alias, int page = 1)
+        => CategoryDataAsync(Code, alias, page);
+
+    [HttpGet("/blog/tag/{alias}")]
+    public Task<object> Tag(string alias, int page = 1)
+        => TagDataAsync(Code, alias, page);
+
+    [HttpGet("/blog/details/{articleId:int}")]
+    public Task<object> Details(int articleId)
+        => ArticleDataAsync(Code, articleId);
+
+    [HttpPost("/blog/comment/{articleId:int}")]
+    public Task<object> Comment(int articleId, CmsComment cmsComment)
+        => AddCommentAsync(Code, articleId, cmsComment);
+}
+
+public class NewsController : CmsWebBaseController
+{
+    private const string Code = "news";
+
+    public NewsController(CmsArticleService articleService, CmsCategoryService categoryService,
+        CmsTagService tagService, CmsSystemService systemService, CmsCommentService commentService)
+        : base(articleService, categoryService, tagService, systemService, commentService) { }
+
+    [HttpGet("/news")]
+    public Task<object> Index(int page = 1, string sort = "orders", string order = "desc")
+        => IndexDataAsync(Code, page, sort, order);
+
+    [HttpGet("/news/category/{alias}")]
+    public Task<object> Category(string alias, int page = 1)
+        => CategoryDataAsync(Code, alias, page);
+
+    [HttpGet("/news/tag/{alias}")]
+    public Task<object> Tag(string alias, int page = 1)
+        => TagDataAsync(Code, alias, page);
+
+    [HttpGet("/news/article/{articleId:int}")]
+    public Task<object> Article(int articleId)
+        => ArticleDataAsync(Code, articleId);
+
+    [HttpPost("/news/comment/{articleId:int}")]
+    public Task<object> Comment(int articleId, CmsComment cmsComment)
+        => AddCommentAsync(Code, articleId, cmsComment);
+}
+
+public class QaController : CmsWebBaseController
+{
+    private const string Code = "qa";
+
+    public QaController(CmsArticleService articleService, CmsCategoryService categoryService,
+        CmsTagService tagService, CmsSystemService systemService, CmsCommentService commentService)
+        : base(articleService, categoryService, tagService, systemService, commentService) { }
+
+    [HttpGet("/qa")]
+    public Task<object> Index(int page = 1, string sort = "orders", string order = "desc")
+        => IndexDataAsync(Code, page, sort, order);
+
+    [HttpGet("/qa/category/{alias}")]
+    public Task<object> Category(string alias, int page = 1)
+        => CategoryDataAsync(Code, alias, page);
+
+    [HttpGet("/qa/tag/{alias}")]
+    public Task<object> Tag(string alias, int page = 1)
+        => TagDataAsync(Code, alias, page);
+
+    [HttpGet("/qa/question/{articleId:int}")]
+    public Task<object> Question(int articleId)
+        => ArticleDataAsync(Code, articleId);
+
+    [HttpPost("/qa/answer/{articleId:int}")]
+    public Task<object> Answer(int articleId, CmsComment cmsComment)
+        => AddCommentAsync(Code, articleId, cmsComment);
+}
+
+public class CmsPageWebController : CmsWebBaseController
+{
+    private readonly CmsPageService _pageService;
+
+    public CmsPageWebController(CmsArticleService articleService, CmsCategoryService categoryService,
+        CmsTagService tagService, CmsSystemService systemService, CmsCommentService commentService,
+        CmsPageService pageService)
+        : base(articleService, categoryService, tagService, systemService, commentService)
+    {
+        _pageService = pageService;
+    }
+
+    [HttpGet("/page/{alias}")]
+    public async Task<object> Index(string alias)
+    {
+        var page = await _pageService.SelectFirstAsync(p => p.Alias == alias);
+        return new { page };
+    }
+}
+
+public class CmsSearchWebController : CmsWebBaseController
+{
+    public CmsSearchWebController(CmsArticleService articleService, CmsCategoryService categoryService,
+        CmsTagService tagService, CmsSystemService systemService, CmsCommentService commentService)
+        : base(articleService, categoryService, tagService, systemService, commentService) { }
+
+    [HttpGet("/search/{keyword}")]
+    public async Task<object> Index(string keyword, int page = 1, string sort = "orders", string order = "desc")
+    {
+        if (page < 1) page = 1;
+        var offset = (page - 1) * 10;
+        var articles = await ArticleService.SelectByOffsetAsync(offset, 10,
+            a => a.Status == 1 && a.Title.Contains(keyword), sort, order);
+        var total = await ArticleService.CountAsync(a => a.Status == 1 && a.Title.Contains(keyword));
+        return new { keyword, articles, total, page, rows = 10 };
+    }
+}
+
+public class CmsTopicWebController : CmsWebBaseController
+{
+    private readonly CmsTopicService _topicService;
+
+    public CmsTopicWebController(CmsArticleService articleService, CmsCategoryService categoryService,
+        CmsTagService tagService, CmsSystemService systemService, CmsCommentService commentService,
+        CmsTopicService topicService)
+        : base(articleService, categoryService, tagService, systemService, commentService)
+    {
+        _topicService = topicService;
+    }
+
+    [HttpGet("/topic/list")]
+    public async Task<object> List(int page = 1)
+    {
+        if (page < 1) page = 1;
+        var offset = (page - 1) * 10;
+        var topics = await _topicService.SelectByOffsetAsync(offset, 10);
+        var total = await _topicService.CountAsync();
+        return new { topics, total, page, rows = 10 };
+    }
+
+    [HttpGet("/topic/{topicId:int}")]
+    public async Task<object> Index(int topicId)
+    {
+        var topic = await _topicService.SelectByPrimaryKeyAsync(topicId);
+        return new { topic };
+    }
+}

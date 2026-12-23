@@ -1,0 +1,322 @@
+# 04-API接口文档
+
+## 1. 通用约定
+
+- **基础地址**：默认 `http://127.0.0.1:5005`（单宿主同时承载原 upms / cms-admin / cms-web / api / message / oss / demo 接口）。
+- **响应格式**：JSON，字段 camelCase；统一结果结构与原 `BaseResult` 一致：
+
+```json
+{ "code": 1, "message": "success", "data": {} }
+```
+
+`code=1` 表示成功，`code=0` 表示业务失败，`401` 未登录，`403` 无权限，`500` 服务器异常（`code=0`，`message` 为异常信息）。
+
+- **分页列表响应**：`{ "rows": [ ... ], "total": 100 }`。
+- **分页请求参数**：`offset`（默认 0）、`limit`（默认 10）、`sort`（实体属性名或下划线列名）、`order`（`asc` / `desc`）。
+- **请求编码**：与原 Spring MVC 表单提交一致，参数使用 `application/x-www-form-urlencoded` 或 query string（POST 创建/更新、权限分配、SSO 登录等）；`POST /message/publish` 使用 `application/json`。批量 ID 路径参数 `{ids}` 支持 `1-2-3`（原项目格式）与 `1,2,3`。
+- **认证方式**：Cookie `zheng-upms-server-session-id`（登录 `/sso/login` 后由服务端签发，HttpOnly）。需登录的接口未登录时返回 `401 {"code":401,"message":"未登录","data":null}`；AJAX 请求（带 `X-Requested-With: XMLHttpRequest` 或 `Accept: application/json`）直接返回 JSON，普通浏览器 GET 访问会 302 跳转 `/sso/login`。
+- **权限校验**：后台接口带权限标识，用户不具备对应权限时返回 `403 {"code":403,"message":"无权限","data":"权限值"}`。
+
+## 2. SSO 单点登录
+
+| 方法 | 路径 | 参数 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/sso/index` | `appid`、`backurl` | 校验 `upms_system.name=appid` 存在后 302 到 `/sso/login?backurl=...`；无效返回 400 |
+| GET | `/sso/login` | `backurl` | 已登录且存在 SSO code 时 302 回 `backurl?upms_code=...&upms_username=...`；否则返回登录 HTML |
+| POST | `/sso/login` | `username`、`password`、`rememberMe`（可选）、`backurl`（可选） | 登录并签发 Cookie，返回 `data` 为 backurl 或系统 basepath |
+| POST | `/sso/code` | `code` | 校验一次性 code 是否有效 |
+| GET | `/sso/logout` | - | 注销会话并清除 Cookie，302 到 Referer 或 `/` |
+
+结果码（`UpmsResultConstant`）：`0 failed`、`1 success`、`10001 Invalid length`、`10101..10105` 登录校验失败；`data` 为中文提示，如 `密码错误！`、`帐号不存在！`、`帐号已锁定！`。
+
+登录示例：
+
+```http
+POST /sso/login
+Content-Type: application/x-www-form-urlencoded
+
+username=admin&password=123456&backurl=/manage/index
+```
+
+```json
+{ "code": 1, "message": "success", "data": "/manage/index" }
+```
+
+密码错误示例：
+
+```json
+{ "code": 10104, "message": "Password error", "data": "密码错误！" }
+```
+
+SSO 已登录回跳（302）：
+
+```text
+Location: /manage/index?upms_code=eb4c7333-9a87-4074-831a-c4f44b890df3&upms_username=admin
+```
+
+`POST /sso/code`：
+
+```json
+// code 有效
+{ "code": 1, "message": "success", "data": "eb4c7333-9a87-4074-831a-c4f44b890df3" }
+// code 无效
+{ "code": 0, "message": "failed", "data": "无效code" }
+```
+
+## 3. UPMS 后台接口
+
+权限标识：`upms:{resource}:read` 查询、`create` 新增、`update` 修改、`delete` 删除；`resource` ∈ `user / role / permission / organization / system / log / session`。额外权限：`upms:user:organization`、`upms:user:role`、`upms:user:permission`、`upms:role:permission`、`upms:session:forceout`。
+
+### 3.1 首页
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/manage/index` | 登录 | 控制台首页（内置 SPA HTML） |
+
+### 3.2 用户 `/manage/user`
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/manage/user/index` | `upms:user:read` | 用户管理页（SPA） |
+| GET | `/manage/user/list` | `upms:user:read` | 列表；`search` 匹配 `realname`/`username` |
+| GET | `/manage/user/create` | `upms:user:create` | 新增页（SPA） |
+| POST | `/manage/user/create` | `upms:user:create` | 新增；表单字段 `username`(1~20)、`password`(5~32)、`realname`、`phone`、`email`、`sex`、`locked`、`avatar`；服务端生成 salt 与 `MD5(password+salt)`、`ctime`；帐号重复返回 `{code:0,message:"failed",data:"帐号名已存在！"}` |
+| GET | `/manage/user/delete/{ids}` | `upms:user:delete` | 批量删除 |
+| GET | `/manage/user/update/{id}` | `upms:user:update` | 修改页（SPA） |
+| POST | `/manage/user/update/{id}` | `upms:user:update` | 修改；校验 `username`、`realname`；忽略密码字段 |
+| GET/POST | `/manage/user/organization/{id}` | `upms:user:organization` | GET 返回分配页；POST 表单多值 `organizationId`，先清空后重建用户组织 |
+| GET/POST | `/manage/user/role/{id}` | `upms:user:role` | GET 返回分配页；POST 表单多值 `roleId`，先清空后重建用户角色 |
+| GET/POST | `/manage/user/permission/{id}` | `upms:user:permission` | GET 返回分配页；POST `datas=[{"id":..,"checked":true,"type":1}]` 维护用户增/减权限 |
+
+### 3.3 组织 `/manage/organization`
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/manage/organization/index` | `upms:organization:read` | 页面 |
+| GET | `/manage/organization/list` | `upms:organization:read` | 列表；`search` 匹配 `name` |
+| GET/POST | `/manage/organization/create` | `upms:organization:create` | 新增（`name` 1~20），写入 `ctime` |
+| GET | `/manage/organization/delete/{ids}` | `upms:organization:delete` | 删除 |
+| GET/POST | `/manage/organization/update/{id}` | `upms:organization:update` | 修改 |
+
+### 3.4 角色 `/manage/role`
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/manage/role/index` | `upms:role:read` | 页面 |
+| GET | `/manage/role/list` | `upms:role:read` | 列表；`search` 匹配 `title` |
+| GET | `/manage/role/create` / POST | `upms:role:create` | 新增（`name`、`title` 1~20），写入 `ctime`/`orders` |
+| GET | `/manage/role/delete/{ids}` | `upms:role:delete` | 删除 |
+| GET | `/manage/role/update/{id}` / POST | `upms:role:update` | 修改 |
+| GET | `/manage/role/permission/{id}` | `upms:role:permission` | 角色权限分配页（SPA） |
+| POST | `/manage/role/permission/{id}` | `upms:role:permission` | `datas=[{"id":..,"checked":true}]`：checked 新增关联，未勾选删除关联 |
+
+### 3.5 权限 `/manage/permission`
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/manage/permission/index` | `upms:permission:read` | 页面 |
+| GET | `/manage/permission/list` | `upms:permission:read` | 列表；参数 `search`（name）、`type`（0 全部）、`systemId`（0 全部） |
+| POST | `/manage/permission/role/{id}` | `upms:permission:read` | 返回角色权限树 JSON 数组 |
+| POST | `/manage/permission/user/{id}` | `upms:permission:read` | 表单/query `type`（0 或 1），返回用户权限树 JSON 数组 |
+| GET/POST | `/manage/permission/create` | `upms:permission:create` | 新增（`name` 1~20），写入 `ctime`/`orders` |
+| GET | `/manage/permission/delete/{ids}` | `upms:permission:delete` | 删除 |
+| GET/POST | `/manage/permission/update/{id}` | `upms:permission:update` | 修改 |
+
+权限树节点字段：`id`、`name`、`nocheck`（仅系统节点）、`open`、`checked`（已勾选时出现）、`children`（有子节点时出现）。
+
+示例 `POST /manage/permission/role/1` 响应节选：
+
+```json
+[
+  {
+    "id": 1, "name": "权限管理系统", "nocheck": true, "open": true,
+    "children": [
+      {
+        "id": 1, "name": "系统组织管理", "open": true, "checked": true,
+        "children": [
+          {
+            "id": 2, "name": "系统管理", "open": true, "checked": true,
+            "children": [
+              { "id": 24, "name": "新增系统", "open": true, "checked": true },
+              { "id": 25, "name": "编辑系统", "open": true, "checked": true },
+              { "id": 26, "name": "删除系统", "open": true, "checked": true }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]
+```
+
+### 3.6 系统 `/manage/system`
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/manage/system/index` | `upms:system:read` | 页面 |
+| GET | `/manage/system/list` | `upms:system:read` | 列表；`search` 匹配 `title` |
+| GET/POST | `/manage/system/create` | `upms:system:create` | 新增（`name`、`title` 1~20），写入 `ctime`/`orders` |
+| GET | `/manage/system/delete/{ids}` | `upms:system:delete` | 删除 |
+| GET/POST | `/manage/system/update/{id}` | `upms:system:update` | 修改 |
+
+### 3.7 日志 `/manage/log`
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/manage/log/index` | `upms:log:read` | 页面 |
+| GET | `/manage/log/list` | `upms:log:read` | 列表；`search` 匹配 `description` |
+| GET | `/manage/log/delete/{ids}` | `upms:log:delete` | 删除 |
+
+### 3.8 会话 `/manage/session`
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/manage/session/index` | `upms:session:read` | 页面 |
+| GET | `/manage/session/list` | `upms:session:read` | 在线会话列表 `{total, rows}`；行字段 `id`、`username`、`userAgent`、`host`、`status`（`on_line`/`off_line`/`force_logout`）、`startTimestamp`、`lastAccessTime`、`timeout`、`attributes` |
+| GET | `/manage/session/forceout/{ids}` | `upms:session:forceout` | 强制下线，`ids` 逗号分隔；被强制退出的会话后续请求返回 401 |
+
+## 4. CMS 后台接口
+
+以下 8 个资源遵循统一模式：`{res}` ∈ `article / category / comment / menu / page / setting / tag / topic`。
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/manage/{res}/index` | `cms:{res}:read` | 列表页面（SPA） |
+| GET | `/manage/{res}/list` | `cms:{res}:read` | 列表 `{rows,total}` |
+| GET | `/manage/{res}/create` | `cms:{res}:create` | 新增页面（SPA） |
+| POST | `/manage/{res}/create` | `cms:{res}:create` | 新增（见下表校验/默认字段） |
+| GET | `/manage/{res}/delete/{ids}` | `cms:{res}:delete` | 删除 |
+| GET | `/manage/{res}/update/{id}` | `cms:{res}:update` | 修改页面（SPA） |
+| POST | `/manage/{res}/update/{id}` | `cms:{res}:update` | 按主键选择性更新 |
+
+各资源校验与新增默认字段：
+
+| 资源 | 校验 | 新增默认字段 |
+| --- | --- | --- |
+| `article` | `title` 1~200 | `ctime`、`orders`=当前毫秒，`readnumber=0`，`type/allowcomments/status` 缺省为 1 |
+| `category` | `name` 1~20 | `ctime`、`orders`=当前毫秒，`type` 缺省 1 |
+| `comment` | 无 | `ctime`=当前毫秒，`status` 缺省 1 |
+| `menu` | `name` 1~20 | `orders`=当前毫秒 |
+| `page` | `title` 1~20 | `ctime`、`orders`=当前毫秒 |
+| `setting` | `settingKey` 1~20 | 无 |
+| `tag` | `name` 1~20 | `ctime`、`orders`=当前毫秒，`type` 缺省 1 |
+| `topic` | `title` 1~100 | `ctime`=当前毫秒 |
+
+菜单上下移：
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/manage/menu/up/{id}` | `cms:menu:up` | 与同级上一菜单交换 `orders`；无上一项返回 `{code:0,message:"failed",data:"不能上移了！"}` |
+| GET | `/manage/menu/down/{id}` | `cms:menu:down` | 与同级下一菜单交换 `orders`；无下一项返回 `data:"不能下移了！"` |
+
+CMS 结果码（`CmsResultConstant`）：`0 failed`、`1 success`、`20001 File type not supported!`、`20002 Invalid length`（`data` 为校验错误列表）、`20003 Invalid parameter`。
+
+创建文章示例：
+
+```http
+POST /manage/article/create
+Content-Type: application/x-www-form-urlencoded
+
+title=.NET10+迁移测试文章&author=zheng&description=dotnet10+port&status=1&type=1&allowcomments=1&content=<p>hello .NET 10</p>&systemId=2&userId=1
+```
+
+```json
+{ "code": 1, "message": "success", "data": 1 }
+```
+
+## 5. CMS 前台接口
+
+原 Thymeleaf 页面在 .NET 端返回等价数据 JSON（字段对应原模板模型）。
+
+### 5.1 首页与博客/资讯/问答
+
+| 方法 | 路径 | 参数 | 返回 |
+| --- | --- | --- | --- |
+| GET | `/` | - | `{ systems, categories, tags }` |
+| GET | `/blog` | `page`（默认 1）、`sort`（默认 orders）、`order`（默认 desc） | `{ system, categories, tags, articles, total, page, rows:10 }` |
+| GET | `/blog/category/{alias}` | `page` | `{ system, category, articles, total, page, rows }` |
+| GET | `/blog/tag/{alias}` | `page` | `{ system, tag, articles, total, page, rows }` |
+| GET | `/blog/details/{articleId}` | - | `{ article, system, comments }` |
+| POST | `/blog/comment/{articleId}` | 表单字段同 `cms_comment`（如 `content`、`pid`） | `{ code:1, message:"success", data:count }` |
+| GET | `/news` | 同 `/blog` | 同 `/blog`（`system.code=news`） |
+| GET | `/news/category/{alias}` | `page` | 类目资讯列表 |
+| GET | `/news/tag/{alias}` | `page` | 标签资讯列表 |
+| GET | `/news/article/{articleId}` | - | `{ article, system, comments }` |
+| POST | `/news/comment/{articleId}` | 表单字段同 `cms_comment` | `{ code:1, ... }` |
+| GET | `/qa` | 同 `/blog` | 问答列表（`system.code=qa`） |
+| GET | `/qa/category/{alias}` | `page` | 类目问答列表 |
+| GET | `/qa/tag/{alias}` | `page` | 标签问答列表 |
+| GET | `/qa/question/{articleId}` | - | `{ article, system, comments }` |
+| POST | `/qa/answer/{articleId}` | 表单字段同 `cms_comment` | `{ code:1, ... }` |
+
+评论提交服务端自动填充：`ctime` 当前毫秒、`articleId`、`userId=1`、`status=1`、`ip`（X-Forwarded-For / X-Real-IP / 连接地址）、`agent`（User-Agent）、`systemId`（按前台系统 code 查询）。
+
+### 5.2 单页、搜索、专题
+
+| 方法 | 路径 | 参数 | 返回 |
+| --- | --- | --- | --- |
+| GET | `/page/{alias}` | - | `{ page }` |
+| GET | `/search/{keyword}` | `page`、`sort`、`order` | `{ keyword, articles, total, page, rows }`（按标题包含关键字、status=1） |
+| GET | `/topic/list` | `page` | `{ topics, total, page, rows }` |
+| GET | `/topic/{topicId}` | - | `{ topic }` |
+
+## 6. Ucenter 接口
+
+| 方法 | 路径 | 参数 | 返回 |
+| --- | --- | --- | --- |
+| GET | `/signup` | - | 注册 HTML 页面 |
+| POST | `/signup` | `nickname`、`password`（可选） | 无参数时兼容原桩实现返回 `{code:1,message:"success",data:""}`；提供昵称与密码时写入 `ucenter_user` 并返回新 `userId` |
+| GET | `/signin` | - | 登录 HTML 页面 |
+| POST | `/signin` | - | 兼容原桩实现返回 `{code:1,message:"success",data:""}` |
+| GET | `/signout` | - | 纯文本 `signout` |
+| GET | `/password_reset` | - | 找回密码 HTML 页面 |
+
+结果码（`UcenterResultConstant`）：`0 failed`、`1 success`。
+
+## 7. Pay 接口
+
+| 方法 | 路径 | 参数 | 返回 |
+| --- | --- | --- | --- |
+| GET | `/alipay/pay/pc` | - | 已配置时返回自动提交的支付宝电脑网站支付表单 HTML；未配置返回 `{code:0,message:"failed",data:"alipay not configured"}` |
+| GET | `/alipay/pay/wap` | - | 手机网站支付（同上） |
+| POST | `/alipay/notifyUrl` | 支付宝异步通知表单参数（含 `sign`、`sign_type`） | 验签成功纯文本 `success`，失败 `failed` |
+
+配置项：`Alipay:AppId`、`Alipay:RsaPrivateKey`（PKCS#8，支持带/不带 PEM 头）、`Alipay:AlipayPublicKey`、`Alipay:Gateway`、`Alipay:Charset`、`Alipay:SignType`、`Alipay:ReturnUrl`、`Alipay:NotifyUrl`。
+
+## 8. OSS 接口
+
+| 方法 | 路径 | 参数 | 返回 |
+| --- | --- | --- | --- |
+| GET | `/aliyun/oss/policy` | `callback`（可选，JSONP 回调名） | 直传参数：`OSSAccessKeyId`、`policy`、`signature`、`dir`、`callback`、`action`；带 `callback` 时返回 `callback(json)` |
+| POST | `/aliyun/oss/callback` | 表单 `filename`、`size`、`mimeType`、`width`、`height` | `{code:1,message:"success",data:{ filename, size, mimeType, width, height }}`，`filename` 为拼接后的公网 URL |
+| GET | `/demo/aliyun/upload1` | - | 已配置 AccessKey 返回 `success`，否则返回未配置提示 |
+| GET | `/demo/aliyun/upload2` | - | 同上 |
+| GET | `/demo/aliyun/download1` | - | 已配置返回空字符串，否则返回未配置提示 |
+| GET | `/demo/aliyun/download2` | - | 返回公网文件 URL |
+| GET | `/demo/aliyun/upload` | - | `{ policy: {...} }` |
+
+## 9. 其他接口
+
+| 模块 | 方法 | 路径 | 说明 |
+| --- | --- | --- | --- |
+| API | GET | `/test` | 纯文本 `hello,world!`（`ApiService.Hello("world")`） |
+| Message | GET | `/index` | 纯文本 `index` |
+| Message | POST | `/message/publish` | JSON 请求体 `PublishDto`：`type`=`broadcast`/`topics`/`clients`、`namespace`、`accessKey`、`topics`、`clients`、`payload`；返回 `{code:1,message:"success",data:null}`，非法请求返回 `{code:-1,message:"error",data:"publish error"}` |
+| Message | WebSocket | `/message-hub` | SignalR Hub：客户端方法 `Register(clientId)`、`SubscribeTopics(topics)`；服务端推送事件 `message(payload, namespace)` |
+| Wechat | - | - | 仅保留 `WechatAppService` 骨架，无对外路由 |
+| Demo | GET | `/jsp` | 演示 HTML |
+| Demo | GET | `/thymeleaf` | `{ host, users: [{id,age,name}] }` |
+| 宿主附加 | GET | `/health` | `{ "status": "ok", "framework": ".NET 10" }` |
+
+消息推送示例：
+
+```http
+POST /message/publish
+Content-Type: application/json
+
+{ "type": "broadcast", "namespace": "/", "payload": { "msg": "hello" } }
+```
+
+```json
+{ "code": 1, "message": "success", "data": null }
+```

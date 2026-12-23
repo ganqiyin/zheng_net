@@ -1,0 +1,204 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.EntityFrameworkCore;
+using Zheng.Common;
+using Zheng.Data;
+using Zheng.Upms;
+using Zheng.Cms;
+using Zheng.Ucenter;
+using Zheng.Pay;
+using Zheng.Oss;
+using Zheng.Platform.Api;
+using Zheng.Platform.Demo;
+using Zheng.Platform.Message;
+using Zheng.Platform.Wechat;
+
+var builder = WebApplication.CreateBuilder(args);
+
+var provider = builder.Configuration["Database:Provider"] ?? "Sqlite";
+var connectionString = builder.Configuration.GetConnectionString("Default") ?? "Data Source=zheng.db";
+
+builder.Services.AddDbContext<ZhengDbContext>(options =>
+{
+    if (string.Equals(provider, "MySql", StringComparison.OrdinalIgnoreCase))
+        options.UseMySQL(connectionString);
+    else
+        options.UseSqlite(connectionString);
+});
+
+// 控制器（跨模块程序集发现）+ JSON 配置（保持原项目 camelCase 输出与中文不转义）
+builder.Services.AddControllers(options =>
+    {
+        options.Filters.Add<UpmsLogActionFilter>();
+    })
+    .AddApplicationPart(typeof(UpmsUserController).Assembly)
+    .AddApplicationPart(typeof(CmsArticleService).Assembly)
+    .AddApplicationPart(typeof(SignController).Assembly)
+    .AddApplicationPart(typeof(AlipayController).Assembly)
+    .AddApplicationPart(typeof(AliyunOssController).Assembly)
+    .AddApplicationPart(typeof(ApiService).Assembly)
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping;
+    });
+
+builder.Services.AddSignalR();
+
+// UPMS 模块服务
+builder.Services.AddSingleton<UpmsSessionStore>();
+builder.Services.AddScoped<UpmsApiService>();
+builder.Services.AddScoped<UpmsUserService>();
+builder.Services.AddScoped<UpmsRoleService>();
+builder.Services.AddScoped<UpmsSystemService>();
+builder.Services.AddScoped<UpmsOrganizationService>();
+builder.Services.AddScoped<UpmsLogService>();
+builder.Services.AddScoped<UpmsUserRoleService>();
+builder.Services.AddScoped<UpmsUserOrganizationService>();
+builder.Services.AddScoped<UpmsRolePermissionService>();
+builder.Services.AddScoped<UpmsUserPermissionService>();
+builder.Services.AddScoped<UpmsPermissionService>();
+
+// CMS 模块服务
+builder.Services.AddScoped<CmsArticleService>();
+builder.Services.AddScoped<CmsArticleCategoryService>();
+builder.Services.AddScoped<CmsArticleTagService>();
+builder.Services.AddScoped<CmsCategoryService>();
+builder.Services.AddScoped<CmsCategoryTagService>();
+builder.Services.AddScoped<CmsCommentService>();
+builder.Services.AddScoped<CmsMenuService>();
+builder.Services.AddScoped<CmsPageService>();
+builder.Services.AddScoped<CmsSettingService>();
+builder.Services.AddScoped<CmsSystemService>();
+builder.Services.AddScoped<CmsTagService>();
+builder.Services.AddScoped<CmsTopicService>();
+
+// UCENTER 模块服务
+builder.Services.AddScoped<UcenterOauthService>();
+builder.Services.AddScoped<UcenterUserService>();
+builder.Services.AddScoped<UcenterUserDetailsService>();
+builder.Services.AddScoped<UcenterUserLogService>();
+builder.Services.AddScoped<UcenterUserOauthService>();
+
+// PAY 模块服务
+builder.Services.AddScoped<PayInOrderService>();
+builder.Services.AddScoped<PayInOrderDetailService>();
+builder.Services.AddScoped<PayMchService>();
+builder.Services.AddScoped<PayOutOrderService>();
+builder.Services.AddScoped<PayOutOrderDetailService>();
+builder.Services.AddScoped<PayPayService>();
+builder.Services.AddScoped<PayTypeService>();
+builder.Services.AddScoped<PayVendorService>();
+builder.Services.AddScoped<PayVestService>();
+
+// OSS / API / MESSAGE / WECHAT / DEMO 模块服务
+builder.Services.AddScoped<AliyunOssService>();
+builder.Services.AddSingleton<ApiService>();
+builder.Services.AddSingleton<DemoService>();
+builder.Services.AddSingleton<WechatAppService>();
+builder.Services.AddSingleton<MessageHelper>();
+
+// Cookie 认证 + 在线会话/强制退出校验（对应 Shiro Session + UpmsSessionForceLogoutFilter）
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.Cookie.Name = "zheng-upms-server-session-id";
+        options.Cookie.HttpOnly = true;
+        options.LoginPath = "/sso/login";
+        options.SlidingExpiration = true;
+        options.ExpireTimeSpan = TimeSpan.FromMilliseconds(
+            builder.Configuration.GetValue<long>("Zheng:Upms:SessionTimeoutMs", 1800000));
+        options.Events = new CookieAuthenticationEvents
+        {
+            OnValidatePrincipal = async context =>
+            {
+                var store = context.HttpContext.RequestServices.GetRequiredService<UpmsSessionStore>();
+                var sessionId = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (string.IsNullOrEmpty(sessionId) || store.IsForceLogout(sessionId))
+                {
+                    context.RejectPrincipal();
+                    await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                    return;
+                }
+                var config = context.HttpContext.RequestServices.GetRequiredService<IConfiguration>();
+                var timeout = config.GetValue<long>("Zheng:Upms:SessionTimeoutMs", 1800000);
+                store.Touch(sessionId, timeout);
+            },
+            OnRedirectToLogin = context => WriteAuthErrorAsync(context, 401, "未登录"),
+            OnRedirectToAccessDenied = context => WriteAuthErrorAsync(context, 403, "无权限")
+        };
+    });
+builder.Services.AddAuthorization();
+
+var app = builder.Build();
+
+// 统一异常处理（对应 BaseController.exceptionHandler）
+app.Use(async (context, next) =>
+{
+    try
+    {
+        await next();
+    }
+    catch (Exception ex)
+    {
+        var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("ZhengException");
+        logger.LogError(ex, "统一异常处理：{Path}", context.Request.Path);
+        if (!context.Response.HasStarted)
+        {
+            context.Response.StatusCode = 500;
+            context.Response.ContentType = "application/json; charset=utf-8";
+            await context.Response.WriteAsJsonAsync(new BaseResult(0, ex.Message, null));
+        }
+    }
+});
+
+app.UseStaticFiles();
+app.UseAuthentication();
+app.UseAuthorization();
+
+// 数据库初始化：SQLite 开发库自动建表并导入种子数据；MySQL 使用 sql/zheng.sql 导入
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<ZhengDbContext>();
+    if (string.Equals(provider, "Sqlite", StringComparison.OrdinalIgnoreCase))
+    {
+        db.Database.EnsureCreated();
+        if (!db.UpmsUsers.Any())
+        {
+            var seedPath = Path.Combine(AppContext.BaseDirectory, "seed-data.sql");
+            if (File.Exists(seedPath))
+            {
+                var seedSql = await File.ReadAllTextAsync(seedPath);
+                await db.Database.ExecuteSqlRawAsync(seedSql);
+            }
+        }
+    }
+}
+
+app.MapControllers();
+app.MapHub<MessageHub>("/message-hub");
+app.MapGet("/health", () => Results.Ok(new { status = "ok", framework = ".NET 10" }));
+
+app.Run();
+
+static async Task WriteAuthErrorAsync(Microsoft.AspNetCore.Authentication.RedirectContext<CookieAuthenticationOptions> context,
+    int statusCode, string message)
+{
+    var request = context.Request;
+    var isAjax = string.Equals(request.Headers["X-Requested-With"].FirstOrDefault(), "XMLHttpRequest",
+                     StringComparison.OrdinalIgnoreCase)
+                 || (request.Headers.Accept.FirstOrDefault()?.Contains("application/json") ?? false);
+    if (!isAjax && statusCode == 401 && HttpMethods.IsGet(request.Method))
+    {
+        var backurl = request.Path + request.QueryString;
+        context.Response.Redirect("/sso/login?backurl=" + Uri.EscapeDataString(backurl));
+        return;
+    }
+    context.Response.StatusCode = statusCode;
+    context.Response.ContentType = "application/json; charset=utf-8";
+    await context.Response.WriteAsJsonAsync(new BaseResult(statusCode, message, null));
+}
+
+public partial class Program
+{
+}
