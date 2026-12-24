@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Zheng.Common;
 
@@ -76,6 +77,7 @@ public class SSOController : ControllerBase
     }
 
     [HttpPost("/sso/login")]
+    [EnableRateLimiting("login")]
     [ApiOperation("登录")]
     public async Task<IActionResult> LoginPost()
     {

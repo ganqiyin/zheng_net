@@ -14,25 +14,35 @@ namespace Zheng.Tests;
 /// </summary>
 public class ZhengWebFactory : WebApplicationFactory<Program>
 {
+    private readonly IDictionary<string, string> _overrides;
+
     public string DbPath { get; } = Path.Combine(Path.GetTempPath(), $"zheng-it-{Guid.NewGuid():N}.db");
+
+    public ZhengWebFactory() : this(null)
+    {
+    }
+
+    internal ZhengWebFactory(IDictionary<string, string> overrides)
+    {
+        _overrides = overrides;
+    }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Production");
-        builder.UseSetting("Database:Provider", "Sqlite");
-        builder.UseSetting("ConnectionStrings:Default", $"Data Source={DbPath};Pooling=False");
-        builder.UseSetting("Zheng:Upms:SessionStore", "Memory");
-        builder.UseSetting("Zheng:Message:AccessKey", "1");
-        builder.ConfigureAppConfiguration((_, config) =>
+        var settings = new Dictionary<string, string>
         {
-            config.AddInMemoryCollection(new Dictionary<string, string>
-            {
-                ["Database:Provider"] = "Sqlite",
-                ["ConnectionStrings:Default"] = $"Data Source={DbPath};Pooling=False",
-                ["Zheng:Upms:SessionStore"] = "Memory",
-                ["Zheng:Message:AccessKey"] = "1"
-            });
-        });
+            ["Database:Provider"] = "Sqlite",
+            ["ConnectionStrings:Default"] = $"Data Source={DbPath};Pooling=False",
+            ["Zheng:Upms:SessionStore"] = "Memory",
+            ["Zheng:Message:AccessKey"] = "1"
+        };
+        if (_overrides != null)
+        {
+            foreach (var pair in _overrides) settings[pair.Key] = pair.Value;
+        }
+        builder.UseEnvironment("Production");
+        foreach (var pair in settings) builder.UseSetting(pair.Key, pair.Value);
+        builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(settings));
     }
 
     protected override void Dispose(bool disposing)
@@ -155,6 +165,49 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
         var swagger = await client.GetAsync("/swagger");
         Assert.Equal(HttpStatusCode.Redirect, swagger.StatusCode);
         Assert.Equal("/openapi.html", swagger.Headers.Location?.ToString());
+    }
+
+    [Fact]
+    public async Task Sso_Login_Post_Is_Rate_Limited_Per_Ip()
+    {
+        using var factory = new ZhengWebFactory(new Dictionary<string, string>
+        {
+            ["Zheng:Security:LoginPermitLimit"] = "2",
+            ["Zheng:Security:LoginRateLimitWindowSeconds"] = "60"
+        });
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false,
+            HandleCookies = true
+        });
+
+        HttpRequestMessage NewLogin()
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, "/sso/login")
+            {
+                Content = new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["username"] = "admin",
+                    ["password"] = "123456"
+                })
+            };
+            req.Headers.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
+            return req;
+        }
+
+        for (var i = 0; i < 2; i++)
+        {
+            using var allowed = NewLogin();
+            var res = await client.SendAsync(allowed);
+            Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        }
+
+        using var limited = NewLogin();
+        var limitedRes = await client.SendAsync(limited);
+        Assert.Equal((HttpStatusCode)429, limitedRes.StatusCode);
+        var json = await ReadJsonAsync(limitedRes);
+        Assert.Equal(429, json.GetProperty("code").GetInt32());
+        Assert.Equal("too many login attempts", json.GetProperty("message").GetString());
     }
 
     [Fact]

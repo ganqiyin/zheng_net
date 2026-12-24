@@ -1,6 +1,8 @@
 using System.Security.Claims;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
 using Swashbuckle.AspNetCore.SwaggerGen;
@@ -57,6 +59,39 @@ builder.Services.AddSwaggerGen(options =>
         Description = "zheng 项目 .NET 10 移植版接口文档（UPMS / CMS / UCENTER / PAY / OSS / MESSAGE / API / WECHAT）"
     });
     options.OperationFilter<ApiOperationSummaryFilter>();
+});
+
+var loginPermitLimit = 10;
+if (int.TryParse(builder.Configuration["Zheng:Security:LoginPermitLimit"], out var configuredLoginLimit) && configuredLoginLimit > 0)
+    loginPermitLimit = configuredLoginLimit;
+var loginWindowSeconds = 60;
+if (int.TryParse(builder.Configuration["Zheng:Security:LoginRateLimitWindowSeconds"], out var configuredLoginWindow) && configuredLoginWindow > 0)
+    loginWindowSeconds = configuredLoginWindow;
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = 429;
+    options.AddPolicy("login", httpContext =>
+    {
+        var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter("login:" + ip, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = loginPermitLimit,
+            Window = TimeSpan.FromSeconds(loginWindowSeconds),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        });
+    });
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.StatusCode = 429;
+        context.HttpContext.Response.ContentType = "application/json; charset=utf-8";
+        await context.HttpContext.Response.WriteAsJsonAsync(new
+        {
+            code = 429,
+            message = "too many login attempts",
+            data = $"login rate limit: {loginPermitLimit} per {loginWindowSeconds}s"
+        }, cancellationToken);
+    };
 });
 
 // UPMS 模块服务
@@ -187,6 +222,7 @@ app.Use(async (context, next) =>
 
 app.UseStaticFiles();
 app.UseSwagger(options => options.RouteTemplate = "openapi/{documentName}.json");
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
