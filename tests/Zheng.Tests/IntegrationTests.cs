@@ -1,0 +1,242 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
+using Xunit;
+
+namespace Zheng.Tests;
+
+/// <summary>
+/// 使用独立临时 SQLite 数据库的端到端测试宿主，验证真实 HTTP 管线、认证、内容协商与模块接口。
+/// </summary>
+public class ZhengWebFactory : WebApplicationFactory<Program>
+{
+    public string DbPath { get; } = Path.Combine(Path.GetTempPath(), $"zheng-it-{Guid.NewGuid():N}.db");
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Production");
+        builder.UseSetting("Database:Provider", "Sqlite");
+        builder.UseSetting("ConnectionStrings:Default", $"Data Source={DbPath};Pooling=False");
+        builder.UseSetting("Zheng:Upms:SessionStore", "Memory");
+        builder.UseSetting("Zheng:Message:AccessKey", "1");
+        builder.ConfigureAppConfiguration((_, config) =>
+        {
+            config.AddInMemoryCollection(new Dictionary<string, string>
+            {
+                ["Database:Provider"] = "Sqlite",
+                ["ConnectionStrings:Default"] = $"Data Source={DbPath};Pooling=False",
+                ["Zheng:Upms:SessionStore"] = "Memory",
+                ["Zheng:Message:AccessKey"] = "1"
+            });
+        });
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        try { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); } catch { /* 忽略连接池清理失败 */ }
+        foreach (var suffix in new[] { "", "-shm", "-wal" })
+        {
+            try { File.Delete(DbPath + suffix); } catch { /* 忽略临时文件清理失败 */ }
+        }
+    }
+}
+
+public class IntegrationTests : IClassFixture<ZhengWebFactory>
+{
+    private readonly ZhengWebFactory _factory;
+
+    public IntegrationTests(ZhengWebFactory factory) => _factory = factory;
+
+    private HttpClient NewClient()
+        => _factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false,
+            HandleCookies = true
+        });
+
+    private static async Task<JsonElement> ReadJsonAsync(HttpResponseMessage response)
+    {
+        var text = await response.Content.ReadAsStringAsync();
+        using var doc = JsonDocument.Parse(text);
+        return doc.RootElement.Clone();
+    }
+
+    private static HttpRequestMessage Ajax(HttpMethod method, string url)
+    {
+        var request = new HttpRequestMessage(method, url);
+        request.Headers.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
+        return request;
+    }
+
+    private async Task<HttpClient> LoginAdminAsync()
+    {
+        var client = NewClient();
+        using var login = new HttpRequestMessage(HttpMethod.Post, "/sso/login")
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["username"] = "admin",
+                ["password"] = "123456"
+            })
+        };
+        login.Headers.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
+        var res = await client.SendAsync(login);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var json = await ReadJsonAsync(res);
+        Assert.Equal(1, json.GetProperty("code").GetInt32());
+        return client;
+    }
+
+    [Fact]
+    public async Task Health_And_Public_Cms_Json_And_Html_Negotiation()
+    {
+        var client = NewClient();
+
+        var health = await client.GetAsync("/health");
+        Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+        var healthJson = await ReadJsonAsync(health);
+        Assert.Equal("ok", healthJson.GetProperty("status").GetString());
+        Assert.Equal(".NET 10", healthJson.GetProperty("framework").GetString());
+
+        using var jsonReq = new HttpRequestMessage(HttpMethod.Get, "/blog?page=1");
+        jsonReq.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        var jsonRes = await client.SendAsync(jsonReq);
+        Assert.Equal(HttpStatusCode.OK, jsonRes.StatusCode);
+        Assert.Contains("application/json", jsonRes.Content.Headers.ContentType.ToString());
+        var blog = await ReadJsonAsync(jsonRes);
+        Assert.Equal("博客", blog.GetProperty("system").GetProperty("name").GetString());
+        Assert.True(blog.GetProperty("total").GetInt32() > 0);
+        Assert.True(blog.GetProperty("articles").GetArrayLength() > 0);
+
+        using var htmlReq = new HttpRequestMessage(HttpMethod.Get, "/");
+        htmlReq.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/html"));
+        var htmlRes = await client.SendAsync(htmlReq);
+        Assert.Equal(HttpStatusCode.OK, htmlRes.StatusCode);
+        Assert.Contains("text/html", htmlRes.Content.Headers.ContentType.ToString());
+        var html = await htmlRes.Content.ReadAsStringAsync();
+        Assert.Contains("zheng CMS", html);
+        Assert.Contains("id=\"app\"", html);
+
+        // 浏览器 Accept 下仍可通过 ?format=json 强制返回 JSON
+        using var forcedReq = new HttpRequestMessage(HttpMethod.Get, "/blog?format=json");
+        forcedReq.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/html"));
+        var forcedRes = await client.SendAsync(forcedReq);
+        Assert.Contains("application/json", forcedRes.Content.Headers.ContentType.ToString());
+        var forced = await ReadJsonAsync(forcedRes);
+        Assert.Equal("博客", forced.GetProperty("system").GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task Admin_Login_And_Protected_Api_Work_EndToEnd()
+    {
+        var anonymous = NewClient();
+        using var deniedReq = Ajax(HttpMethod.Get, "/manage/user/list?offset=0&limit=1");
+        var denied = await anonymous.SendAsync(deniedReq);
+        Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+        var deniedJson = await ReadJsonAsync(denied);
+        Assert.Equal(401, deniedJson.GetProperty("code").GetInt32());
+
+        var client = await LoginAdminAsync();
+        using var listReq = Ajax(HttpMethod.Get, "/manage/user/list?offset=0&limit=1");
+        var listRes = await client.SendAsync(listReq);
+        Assert.Equal(HttpStatusCode.OK, listRes.StatusCode);
+        var list = await ReadJsonAsync(listRes);
+        Assert.True(list.GetProperty("total").GetInt32() >= 2);
+        Assert.Equal("admin", list.GetProperty("rows")[0].GetProperty("username").GetString());
+
+        // 管理页面路径返回内置 SPA HTML
+        var index = await client.GetAsync("/manage/menu/index");
+        Assert.Equal(HttpStatusCode.OK, index.StatusCode);
+        Assert.Contains("管理后台", await index.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Message_Publish_Requires_AccessKey()
+    {
+        var client = NewClient();
+
+        using var noKeyReq = new HttpRequestMessage(HttpMethod.Post, "/message/publish")
+        {
+            Content = new StringContent("{\"type\":\"broadcast\",\"namespace\":\"/\",\"payload\":{\"msg\":\"hi\"}}",
+                Encoding.UTF8, "application/json")
+        };
+        var noKeyRes = await client.SendAsync(noKeyReq);
+        var noKey = await ReadJsonAsync(noKeyRes);
+        Assert.Equal(401, noKey.GetProperty("code").GetInt32());
+        Assert.Equal("unauthorized", noKey.GetProperty("message").GetString());
+
+        using var okReq = new HttpRequestMessage(HttpMethod.Post, "/message/publish")
+        {
+            Content = new StringContent(
+                "{\"type\":\"broadcast\",\"namespace\":\"/\",\"accessKey\":\"1\",\"payload\":{\"msg\":\"hi\"}}",
+                Encoding.UTF8, "application/json")
+        };
+        var okRes = await client.SendAsync(okReq);
+        var ok = await ReadJsonAsync(okRes);
+        Assert.Equal(1, ok.GetProperty("code").GetInt32());
+        Assert.Equal("success", ok.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task Cms_Menu_Up_Swaps_Sibling_Order_Via_Api()
+    {
+        var client = await LoginAdminAsync();
+        using var beforeReq = Ajax(HttpMethod.Get, "/manage/menu/list?offset=0&limit=1000&sort=orders&order=asc");
+        var beforeRes = await client.SendAsync(beforeReq);
+        var before = await ReadJsonAsync(beforeRes);
+        var rows = before.GetProperty("rows").EnumerateArray().ToList();
+        // 找到同一上级下 orders 第二小的菜单，调用上移
+        var siblings = rows
+            .Where(r => r.TryGetProperty("pid", out var pid) && pid.ValueKind == JsonValueKind.Null)
+            .OrderBy(r => r.GetProperty("orders").GetInt64())
+            .ToList();
+        Assert.True(siblings.Count >= 2);
+        var second = siblings[1];
+        var secondId = second.GetProperty("menuId").GetInt32();
+        var firstOrders = siblings[0].GetProperty("orders").GetInt64();
+
+        using var upReq = Ajax(HttpMethod.Get, $"/manage/menu/up/{secondId}");
+        var upRes = await client.SendAsync(upReq);
+        var up = await ReadJsonAsync(upRes);
+        Assert.Equal(1, up.GetProperty("code").GetInt32());
+
+        using var afterReq = Ajax(HttpMethod.Get, "/manage/menu/list?offset=0&limit=1000&sort=orders&order=asc");
+        var afterRes = await client.SendAsync(afterReq);
+        var after = await ReadJsonAsync(afterRes);
+        var moved = after.GetProperty("rows").EnumerateArray()
+            .Single(r => r.GetProperty("menuId").GetInt32() == secondId);
+        Assert.Equal(firstOrders, moved.GetProperty("orders").GetInt64());
+
+        // 恢复原顺序，避免影响其他测试
+        using var downReq = Ajax(HttpMethod.Get, $"/manage/menu/down/{secondId}");
+        await client.SendAsync(downReq);
+    }
+
+    [Fact]
+    public async Task Oss_Policy_And_Pay_Unconfigured_Branches()
+    {
+        var client = NewClient();
+
+        var policyRes = await client.GetAsync("/aliyun/oss/policy");
+        Assert.Equal(HttpStatusCode.OK, policyRes.StatusCode);
+        var policy = await ReadJsonAsync(policyRes);
+        Assert.True(policy.TryGetProperty("policy", out _));
+        Assert.True(policy.TryGetProperty("signature", out _));
+        Assert.True(policy.TryGetProperty("action", out _));
+
+        var payRes = await client.GetAsync("/alipay/pay/pc");
+        var pay = await ReadJsonAsync(payRes);
+        Assert.Equal(0, pay.GetProperty("code").GetInt32());
+        Assert.Equal("alipay not configured", pay.GetProperty("data").GetString());
+
+        var downloadRes = await client.GetAsync("/aliyun/oss/download?key=a.txt");
+        var download = await ReadJsonAsync(downloadRes);
+        Assert.Equal(0, download.GetProperty("code").GetInt32());
+        Assert.Equal("aliyun oss not configured", download.GetProperty("data").GetString());
+    }
+}
