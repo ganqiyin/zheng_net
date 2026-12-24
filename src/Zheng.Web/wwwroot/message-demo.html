@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>zheng 消息推送演示</title>
+<style>
+  :root { --primary:#2d6cdf; --bg:#f5f7fb; --card:#fff; --text:#1f2937; --muted:#6b7280; --border:#e5e7eb; --ok:#16a34a; --warn:#d97706; --err:#dc2626; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--text); line-height:1.6; }
+  .top { background:#0f172a; color:#e2e8f0; padding:16px 24px; display:flex; align-items:center; gap:18px; flex-wrap:wrap; }
+  .top h1 { margin:0; font-size:19px; color:#fff; flex:1; }
+  .top a { color:#93c5fd; font-size:13px; text-decoration:none; }
+  .wrap { max-width:1080px; margin:18px auto 40px; padding:0 20px; display:grid; grid-template-columns:340px 1fr; gap:16px; }
+  @media (max-width:860px) { .wrap { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px; }
+  .card h2 { margin:0 0 12px; font-size:15px; }
+  label { display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
+  input { width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:7px; font-size:13px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  button { padding:8px 11px; border:0; border-radius:7px; background:var(--primary); color:#fff; cursor:pointer; font-size:13px; }
+  button.ghost { background:#eef2ff; color:#3730a3; }
+  button.warn { background:#f59e0b; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .status { display:inline-flex; align-items:center; gap:6px; font-size:13px; padding:4px 10px; border-radius:999px; background:#f1f5f9; color:#475569; margin-top:10px; }
+  .status .dot { width:8px; height:8px; border-radius:50%; background:#94a3b8; }
+  .status.connected { background:#dcfce7; color:#166534; } .status.connected .dot { background:var(--ok); }
+  .status.connecting { background:#fef3c7; color:#92400e; } .status.connecting .dot { background:var(--warn); }
+  .status.error { background:#fee2e2; color:#991b1b; } .status.error .dot { background:var(--err); }
+  .msg-list { max-height:520px; overflow:auto; display:flex; flex-direction:column; gap:10px; }
+  .msg { border:1px solid var(--border); border-radius:8px; padding:10px 12px; background:#f8fafc; }
+  .msg-head { display:flex; gap:10px; align-items:center; font-size:12px; color:var(--muted); margin-bottom:6px; flex-wrap:wrap; }
+  .msg-tag { background:#e0e7ff; color:#3730a3; border-radius:999px; padding:1px 8px; font-size:11px; }
+  .msg pre { margin:0; font-size:12px; white-space:pre-wrap; word-break:break-all; font-family:Consolas,monospace; }
+  .hint { font-size:12px; color:var(--muted); margin:10px 0 0; line-height:1.7; }
+  .log { margin-top:10px; font-size:12px; color:var(--muted); max-height:110px; overflow:auto; }
+  .empty { color:var(--muted); font-size:13px; padding:16px; text-align:center; }
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>zheng 消息推送演示（SignalR + HTTP /message/publish）</h1>
+  <a href="/">公开站点</a><a href="/sso/login">管理后台</a><a href="/openapi.html">API 文档</a>
+</div>
+<div class="wrap">
+  <div class="card">
+    <h2>连接配置</h2>
+    <label for="hubUrl">Hub 地址</label>
+    <input id="hubUrl" value="">
+    <label for="accessKey">AccessKey</label>
+    <input id="accessKey" value="1">
+    <label for="clientId">客户端 ID（点对点用）</label>
+    <input id="clientId" value="">
+    <label for="topics">订阅主题（逗号分隔）</label>
+    <input id="topics" value="news">
+    <div class="row">
+      <button id="connectBtn">连接</button>
+      <button id="disconnectBtn" class="ghost" disabled>断开</button>
+    </div>
+    <div class="row">
+      <button id="registerBtn" class="ghost" disabled>注册客户端</button>
+      <button id="subscribeBtn" class="ghost" disabled>订阅主题</button>
+    </div>
+    <div id="status" class="status"><span class="dot"></span><span id="statusText">未连接</span></div>
+    <p class="hint">连接使用 SignalR（自动重连）；鉴权失败时连接会被服务端中止。注册/订阅成功后，可用右侧按钮通过 HTTP 接口发送测试消息。</p>
+    <div id="log" class="log"></div>
+  </div>
+  <div class="card">
+    <h2>发送测试消息（POST /message/publish）</h2>
+    <div class="row">
+      <button id="sendBroadcast">HTTP 广播测试</button>
+      <button id="sendTopics" class="ghost">HTTP 主题测试</button>
+      <button id="sendClients" class="ghost">HTTP 点对点测试</button>
+      <button id="clearBtn" class="warn" style="margin-left:auto">清空消息</button>
+    </div>
+    <p class="hint">收到服务端 <code>message(payload, namespace)</code> 推送后显示在下方。</p>
+    <div id="messages" class="msg-list"><div class="empty">暂无消息</div></div>
+  </div>
+</div>
+<script src="/js/signalr.min.js"></script>
+<script src="/js/zheng-message.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let client = null;
+let messageCount = 0;
+
+$('hubUrl').value = location.origin + '/message-hub';
+$('clientId').value = 'web-' + Math.random().toString(36).slice(2, 8);
+
+function log(text) {
+  const div = document.createElement('div');
+  div.textContent = new Date().toLocaleTimeString() + ' ' + text;
+  $('log').prepend(div);
+}
+function setStatus(status, text) {
+  const el = $('status');
+  el.className = 'status ' + status;
+  $('statusText').textContent = text;
+  const connected = status === 'connected';
+  $('disconnectBtn').disabled = !client;
+  $('registerBtn').disabled = !connected;
+  $('subscribeBtn').disabled = !connected;
+  $('connectBtn').disabled = connected;
+}
+function renderMessage(payload, ns) {
+  if (messageCount === 0) $('messages').innerHTML = '';
+  messageCount++;
+  const div = document.createElement('div');
+  div.className = 'msg';
+  const head = document.createElement('div');
+  head.className = 'msg-head';
+  const time = document.createElement('span');
+  time.textContent = new Date().toLocaleTimeString();
+  const tag = document.createElement('span');
+  tag.className = 'msg-tag';
+  tag.textContent = 'namespace: ' + (ns || '/');
+  const idx = document.createElement('span');
+  idx.textContent = '#' + messageCount;
+  head.append(time, tag, idx);
+  const pre = document.createElement('pre');
+  try { pre.textContent = JSON.stringify(payload, null, 2); }
+  catch (e) { pre.textContent = String(payload); }
+  div.append(head, pre);
+  $('messages').prepend(div);
+}
+
+$('connectBtn').onclick = async () => {
+  try {
+    setStatus('connecting', '连接中...');
+    client = new ZhengMessageClient({
+      hubUrl: $('hubUrl').value.trim(),
+      accessKey: $('accessKey').value
+    });
+    client.onStatus((status, detail) => {
+      if (status === 'connected') setStatus('connected', '已连接');
+      else if (status === 'reconnecting') setStatus('connecting', '重连中...');
+      else setStatus(detail ? 'error' : '', detail ? ('已断开：' + detail) : '未连接');
+    });
+    client.onMessage((payload, ns) => {
+      log('收到推送 namespace=' + ns);
+      renderMessage(payload, ns);
+    });
+    await client.start();
+    log('SignalR 连接成功');
+  } catch (e) {
+    setStatus('error', '连接失败：' + (e && e.message ? e.message : e));
+    log('连接失败：' + (e && e.message ? e.message : e));
+    client = null;
+  }
+};
+
+$('disconnectBtn').onclick = async () => {
+  if (!client) return;
+  try { await client.stop(); } catch (e) { log('断开异常：' + e.message); }
+  client = null;
+  setStatus('', '未连接');
+  log('已断开连接');
+};
+
+$('registerBtn').onclick = async () => {
+  if (!client) return;
+  try {
+    const id = $('clientId').value.trim();
+    await client.register(id);
+    log('注册客户端成功：' + id);
+  } catch (e) { log('注册失败：' + (e.message || e)); }
+};
+
+$('subscribeBtn').onclick = async () => {
+  if (!client) return;
+  try {
+    const topics = $('topics').value.split(',').map(s => s.trim()).filter(Boolean);
+    await client.subscribeTopics(topics);
+    log('订阅主题成功：' + topics.join(', '));
+  } catch (e) { log('订阅失败：' + (e.message || e)); }
+};
+
+async function publish(body) {
+  try {
+    const res = await fetch('/message/publish', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const data = await res.json();
+    log('HTTP 推送返回：' + JSON.stringify(data));
+    return data;
+  } catch (e) { log('HTTP 推送失败：' + (e.message || e)); }
+}
+
+$('sendBroadcast').onclick = () => publish({
+  type: 'broadcast', namespace: '/', accessKey: $('accessKey').value,
+  payload: { from: 'web-demo', kind: 'broadcast', text: 'hello all', sentAt: new Date().toISOString() }
+});
+$('sendTopics').onclick = () => publish({
+  type: 'topics', namespace: '/', accessKey: $('accessKey').value,
+  topics: $('topics').value.split(',').map(s => s.trim()).filter(Boolean),
+  payload: { from: 'web-demo', kind: 'topics', text: 'hello topic', sentAt: new Date().toISOString() }
+});
+$('sendClients').onclick = () => publish({
+  type: 'clients', namespace: '/', accessKey: $('accessKey').value,
+  clients: [$('clientId').value.trim()],
+  payload: { from: 'web-demo', kind: 'direct', text: 'hello client', sentAt: new Date().toISOString() }
+});
+$('clearBtn').onclick = () => {
+  messageCount = 0;
+  $('messages').innerHTML = '<div class="empty">暂无消息</div>';
+};
+</script>
+</body>
+</html>

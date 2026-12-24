@@ -35,6 +35,7 @@ dotnet run --urls http://127.0.0.1:5005
 - 公开站点（浏览器访问）：<http://127.0.0.1:5005/>（首页）、`/blog`、`/news`、`/qa`、`/topic/list` 等。
 - API 接口（`Accept: application/json` 或 `?format=json`）：`/`、`/blog`、`/news`、`/qa`、`/test` 等返回 JSON。
 - API 文档：<http://127.0.0.1:5005/openapi.html>（原始 OpenAPI：<http://127.0.0.1:5005/openapi/v1.json>，`/swagger` 重定向到文档页）。
+- 消息推送演示：<http://127.0.0.1:5005/message-demo.html>（浏览器 SignalR SDK 连接、注册、订阅及 HTTP 推送测试）。
 - 健康检查：<http://127.0.0.1:5005/health>。
 
 ## 使用 MySQL 运行

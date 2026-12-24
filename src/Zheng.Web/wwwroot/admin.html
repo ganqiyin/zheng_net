@@ -160,7 +160,7 @@ function sidebarHtml(activeKey) {
 }
 function shell(activeKey, title, contentHtml) {
   document.body.innerHTML = `<div class="layout">${sidebarHtml(activeKey)}
-    <div class="main"><div class="topbar"><h2>${esc(title)}</h2><div><a class="btn ghost small" href="/openapi.html" target="_blank">API 文档</a> <a class="btn ghost small" href="/sso/logout">退出登录</a></div></div>
+    <div class="main"><div class="topbar"><h2>${esc(title)}</h2><div><a class="btn ghost small" href="/message-demo.html" target="_blank">消息演示</a> <a class="btn ghost small" href="/openapi.html" target="_blank">API 文档</a> <a class="btn ghost small" href="/sso/logout">退出登录</a></div></div>
     <div class="content" id="content">${contentHtml}</div></div></div>`;
 }
 async function renderDashboard() {

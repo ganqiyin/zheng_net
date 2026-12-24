@@ -355,6 +355,27 @@ await client.RegisterAsync("client-1");
 await client.SubscribeTopicsAsync(new[] { "news" });
 ```
 
+浏览器端 SDK（`wwwroot/js/zheng-message.js`，依赖本地 `wwwroot/js/signalr.min.js`，`@microsoft/signalr` 8.0.7）：
+
+```html
+<script src="/js/signalr.min.js"></script>
+<script src="/js/zheng-message.js"></script>
+<script>
+const client = new ZhengMessageClient({
+  hubUrl: location.origin + '/message-hub',
+  accessKey: '1'
+});
+client.onStatus((status, detail) => console.log(status, detail));
+client.onMessage((payload, ns) => console.log(ns, payload));
+await client.start();
+await client.register('web-1');
+await client.subscribeTopics(['news']);
+// await client.stop();
+</script>
+```
+
+内置演示页 `GET /message-demo.html` 提供连接/断开、注册客户端、订阅主题，以及通过 `POST /message/publish` 发送广播、主题、点对点测试消息并实时显示收到的推送。
+
 ## 10. 在线 API 文档
 
 - 浏览器打开 `http://127.0.0.1:5005/openapi.html` 查看全部控制器接口；页面支持关键字过滤、全部展开/收起、点击接口行展开参数/请求体/响应说明。

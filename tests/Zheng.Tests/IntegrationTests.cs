@@ -263,6 +263,16 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
         var ok = await ReadJsonAsync(okRes);
         Assert.Equal(1, ok.GetProperty("code").GetInt32());
         Assert.Equal("success", ok.GetProperty("message").GetString());
+
+        // 浏览器演示页与 JS SDK 静态资源可访问
+        var demo = await client.GetAsync("/message-demo.html");
+        Assert.Equal(HttpStatusCode.OK, demo.StatusCode);
+        Assert.Contains("ZhengMessageClient", await demo.Content.ReadAsStringAsync());
+        var sdk = await client.GetAsync("/js/zheng-message.js");
+        Assert.Equal(HttpStatusCode.OK, sdk.StatusCode);
+        Assert.Contains("ZhengMessageClient", await sdk.Content.ReadAsStringAsync());
+        var lib = await client.GetAsync("/js/signalr.min.js");
+        Assert.Equal(HttpStatusCode.OK, lib.StatusCode);
     }
 
     [Fact]
