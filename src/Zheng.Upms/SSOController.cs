@@ -15,11 +15,11 @@ public class SSOController : ControllerBase
 {
     private readonly UpmsApiService _upmsApiService;
     private readonly UpmsSystemService _upmsSystemService;
-    private readonly UpmsSessionStore _sessionStore;
+    private readonly IUpmsSessionStore _sessionStore;
     private readonly IConfiguration _configuration;
 
     public SSOController(UpmsApiService upmsApiService, UpmsSystemService upmsSystemService,
-        UpmsSessionStore sessionStore, IConfiguration configuration)
+        IUpmsSessionStore sessionStore, IConfiguration configuration)
     {
         _upmsApiService = upmsApiService;
         _upmsSystemService = upmsSystemService;

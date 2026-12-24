@@ -10,6 +10,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="StackExchange.Redis" Version="3.6.0" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Zheng.Common\Zheng.Common.csproj" />
     <ProjectReference Include="..\Zheng.Data\Zheng.Data.csproj" />
   </ItemGroup>

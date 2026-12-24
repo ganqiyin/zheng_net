@@ -349,8 +349,8 @@ public class UpmsLogController : UpmsManageBaseController
 [Authorize]
 public class UpmsSessionController : UpmsManageBaseController
 {
-    private readonly UpmsSessionStore _sessionStore;
-    public UpmsSessionController(UpmsSessionStore sessionStore) => _sessionStore = sessionStore;
+    private readonly IUpmsSessionStore _sessionStore;
+    public UpmsSessionController(IUpmsSessionStore sessionStore) => _sessionStore = sessionStore;
 
     [HttpGet("/manage/session/index")]
     [RequiresPermissions("upms:session:read")]

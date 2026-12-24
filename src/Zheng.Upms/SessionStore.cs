@@ -21,10 +21,29 @@ public class UpmsSessionInfo
 
 /// <summary>
 /// 分布式会话/SSO code 存储的 .NET 抽象。
-/// 原实现基于 Redis（UpmsSessionDao），这里以线程安全内存实现移植；
-/// 可在宿主中以 Redis 实现替换（见文档 06-迁移说明与差异）。
+/// 默认内存实现（UpmsSessionStore），可通过配置切换为 Redis 实现（RedisUpmsSessionStore）。
 /// </summary>
-public class UpmsSessionStore
+public interface IUpmsSessionStore
+{
+    UpmsSessionInfo Create(string id, string username, string userAgent, string host, long timeoutMs);
+    UpmsSessionInfo Get(string id);
+    bool Touch(string id, long timeoutMs);
+    void UpdateStatus(string id, string status);
+    void MarkForceLogout(string id);
+    bool IsForceLogout(string id);
+    string IssueCode(string sessionId, int ttlSeconds);
+    string GetCodeBySession(string sessionId);
+    bool ValidateCode(string code);
+    void Remove(string sessionId);
+    void RemoveCode(string code);
+    (long total, List<UpmsSessionInfo> rows) GetActiveSessions(int offset, int limit);
+    int Forceout(string ids);
+}
+
+/// <summary>
+/// 会话/SSO code 存储的线程安全内存实现（默认，零外部依赖）。
+/// </summary>
+public class UpmsSessionStore : IUpmsSessionStore
 {
     private readonly ConcurrentDictionary<string, UpmsSessionInfo> _sessions = new();
     private readonly ConcurrentDictionary<string, string> _sessionCodes = new(); // sessionId -> code
