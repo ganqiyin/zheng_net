@@ -147,7 +147,11 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
         Assert.Equal(HttpStatusCode.OK, listRes.StatusCode);
         var list = await ReadJsonAsync(listRes);
         Assert.True(list.GetProperty("total").GetInt32() >= 2);
-        Assert.Equal("admin", list.GetProperty("rows")[0].GetProperty("username").GetString());
+        var adminRow = list.GetProperty("rows")[0];
+        Assert.Equal("admin", adminRow.GetProperty("username").GetString());
+        // 用户列表不应暴露密码哈希与盐值
+        Assert.False(adminRow.TryGetProperty("password", out _));
+        Assert.False(adminRow.TryGetProperty("salt", out _));
 
         // 管理页面路径返回内置 SPA HTML
         var index = await client.GetAsync("/manage/menu/index");

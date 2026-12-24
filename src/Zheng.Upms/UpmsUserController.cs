@@ -117,7 +117,21 @@ public class UpmsUserController : UpmsManageBaseController
                                      (u.Username != null && u.Username.Contains(search)));
         var total = await query.LongCountAsync();
         query = SortHelper.Apply(query, sort, order);
-        var rows = await query.Skip(Math.Max(0, offset)).Take(limit > 0 ? limit : 10).ToListAsync();
+        // 列表响应脱敏：不返回 password / salt 等凭证字段
+        var rows = await query.Skip(Math.Max(0, offset)).Take(limit > 0 ? limit : 10)
+            .Select(u => new
+            {
+                u.UserId,
+                u.Username,
+                u.Realname,
+                u.Avatar,
+                u.Phone,
+                u.Email,
+                u.Sex,
+                u.Locked,
+                u.Ctime
+            })
+            .ToListAsync();
         return new { rows, total };
     }
 

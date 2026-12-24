@@ -80,7 +80,7 @@ Location: /manage/index?upms_code=eb4c7333-9a87-4074-831a-c4f44b890df3&upms_user
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
 | GET | `/manage/user/index` | `upms:user:read` | 用户管理页（SPA） |
-| GET | `/manage/user/list` | `upms:user:read` | 列表；`search` 匹配 `realname`/`username` |
+| GET | `/manage/user/list` | `upms:user:read` | 列表；`search` 匹配 `realname`/`username`；响应已脱敏，仅返回 `userId/username/realname/avatar/phone/email/sex/locked/ctime`，不返回 `password`/`salt` |
 | GET | `/manage/user/create` | `upms:user:create` | 新增页（SPA） |
 | POST | `/manage/user/create` | `upms:user:create` | 新增；表单字段 `username`(1~20)、`password`(5~32)、`realname`、`phone`、`email`、`sex`、`locked`、`avatar`；服务端生成 salt 与 `MD5(password+salt)`、`ctime`；帐号重复返回 `{code:0,message:"failed",data:"帐号名已存在！"}` |
 | GET | `/manage/user/delete/{ids}` | `upms:user:delete` | 批量删除 |
