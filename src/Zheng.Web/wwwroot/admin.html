@@ -49,6 +49,15 @@
   .tree-node label { font-size:13px; }
   .badge { display:inline-block; padding:2px 8px; border-radius:999px; background:#e0e7ff; color:#3730a3; font-size:11px; }
   .empty { color:var(--muted); padding:20px; text-align:center; }
+  .chart-row { display:flex; align-items:center; gap:10px; margin:9px 0; }
+  .chart-label { width:88px; font-size:12px; color:#475569; text-align:right; flex-shrink:0; }
+  .chart-track { flex:1; background:#f1f5f9; border-radius:6px; height:18px; overflow:hidden; }
+  .chart-fill { height:100%; background:linear-gradient(90deg,#2d6cdf,#60a5fa); border-radius:6px; transition:width .4s; }
+  .chart-val { width:44px; font-size:12px; color:var(--muted); }
+  tr.drag-row { cursor:grab; }
+  tr.dragging { opacity:.45; }
+  tr.drag-over td { background:#eff6ff; }
+  .drag-hint { font-size:12px; color:var(--muted); margin-left:8px; }
 </style>
 </head>
 <body>
@@ -158,26 +167,121 @@ async function renderDashboard() {
   shell(null, '控制台首页', '<div class="card"><h3>zheng · .NET 10 移植版</h3><p style="color:#6b7280;line-height:1.8">' +
     '原 Spring + SpringMVC + MyBatis + Shiro + Dubbo 项目已移植为 ASP.NET Core 10 + EF Core 10 模块化单体应用。<br>' +
     '支持 UPMS / CMS / UCENTER / PAY / OSS / API / MESSAGE / WECHAT / DEMO 模块，接口路径与原项目保持一致。</p>' +
-    '<p><span class="badge">/sso/login</span> <span class="badge">/manage/*</span> <span class="badge">/blog</span> <span class="badge">/news</span> <span class="badge">/qa</span> <span class="badge">/message-hub (SignalR)</span></p></div>');
+    '<p><span class="badge">/sso/login</span> <span class="badge">/manage/*</span> <span class="badge">/blog</span> <span class="badge">/news</span> <span class="badge">/qa</span> <span class="badge">/message-hub (SignalR)</span></p></div>' +
+    '<div id="dashBody"><div class="card"><div class="empty">正在加载统计数据...</div></div></div>');
+
+  const items = [
+    ['user', '用户'], ['role', '角色'], ['organization', '组织'], ['system', '系统'],
+    ['article', '文章'], ['category', '类目'], ['comment', '评论'], ['menu', '菜单'],
+    ['page', '页面'], ['tag', '标签'], ['topic', '专题']
+  ];
+  const counts = {};
+  await Promise.all(items.map(async ([key]) => {
+    try {
+      const d = await api(`/manage/${key}/list?offset=0&limit=1`);
+      counts[key] = (d && typeof d.total === 'number') ? d.total : 0;
+    } catch (e) { counts[key] = 0; }
+  }));
+  let logs = [];
+  try {
+    const ld = await api('/manage/log/list?offset=0&limit=6');
+    logs = (ld && ld.rows) || [];
+  } catch (e) { logs = []; }
+
+  const maxCount = Math.max(1, ...items.map(([k]) => counts[k] || 0));
+  const statCards = [['user', '用户总数'], ['role', '角色总数'], ['article', '文章总数'],
+    ['comment', '评论总数'], ['category', '类目总数'], ['tag', '标签总数']].map(([k, label]) =>
+    `<div class="stat"><h3>${label}</h3><strong>${counts[k] || 0}</strong></div>`).join('');
+  const barChart = items.map(([k, label]) => {
+    const val = counts[k] || 0;
+    const pct = Math.max(val > 0 ? 3 : 0, Math.round(val * 100 / maxCount));
+    return `<div class="chart-row"><span class="chart-label">${label}</span>
+      <div class="chart-track"><div class="chart-fill" style="width:${pct}%"></div></div>
+      <span class="chart-val">${val}</span></div>`;
+  }).join('');
+  const logTable = logs.length ? `<table><thead><tr><th>用户</th><th>方法</th><th>路径</th><th>耗时(ms)</th><th>描述</th></tr></thead>
+    <tbody>${logs.map(l => `<tr><td>${esc(l.username || '-')}</td><td>${esc(l.method || '')}</td>
+      <td>${esc(l.uri || l.url || '')}</td><td>${esc(l.spendTime ?? '')}</td><td>${esc(l.description || '')}</td></tr>`).join('')}</tbody></table>`
+    : '<div class="empty">暂无日志记录</div>';
+
+  document.getElementById('dashBody').innerHTML = `
+    <div class="cards" style="margin-bottom:18px">${statCards}</div>
+    <div class="card"><h3 style="margin:0 0 12px;font-size:15px">内容与权限资源统计</h3>${barChart}</div>
+    <div class="card"><h3 style="margin:0 0 12px;font-size:15px">最近操作日志</h3><div style="overflow:auto">${logTable}</div></div>`;
 }
+let dragMenuId = null, dragMenuPid = null;
 async function renderList(key) {
   const res = RESOURCES.find(r => r.key === key);
-  const data = await api(`/manage/${key}/list?offset=0&limit=100`);
+  const listQuery = key === 'menu' ? 'offset=0&limit=1000&sort=orders&order=asc' : 'offset=0&limit=100';
+  const data = await api(`/manage/${key}/list?${listQuery}`);
   const rows = data.rows || [];
   const cols = rows.length ? Object.keys(rows[0]).filter(c => !['content','parameter','result'].includes(c)) : ['id'];
   const idKey = res.id;
-  const toolbar = `<div class="toolbar"><span style="color:#6b7280;font-size:13px">共 ${data.total ?? rows.length} 条${res.readonly ? '（只读）' : ''}</span>
+  const toolbar = `<div class="toolbar"><span style="color:#6b7280;font-size:13px">共 ${data.total ?? rows.length} 条${res.readonly ? '（只读）' : ''}${key === 'menu' ? '<span class="drag-hint">支持拖动整行在同一上级菜单内调整顺序</span>' : ''}</span>
     ${res.readonly ? '' : `<a class="btn" href="/manage/${key}/create">+ 新增</a>`}</div>`;
   const table = rows.length ? `<div style="overflow:auto"><table><thead><tr>${cols.map(c => `<th>${esc(LABELS[c] || c)}</th>`).join('')}
-    <th>操作</th></tr></thead><tbody>${rows.map(row => `<tr>${cols.map(c => `<td>${esc(String(row[c] ?? '').slice(0, 160))}</td>`).join('')}
+    <th>操作</th></tr></thead><tbody>${rows.map(row => `<tr ${key === 'menu' ? `class="drag-row" draggable="true" data-menu-id="${row[idKey]}" data-pid="${row.pid ?? ''}"` : ''}>${cols.map(c => `<td>${esc(String(row[c] ?? '').slice(0, 160))}</td>`).join('')}
     <td class="actions">${res.readonly ? '' : `<a class="btn ghost small" href="/manage/${key}/update/${row[idKey]}">编辑</a>
     <button class="btn danger small" onclick="removeRow('${key}','${row[idKey]}')">删除</button>`}
+    ${key === 'menu' ? `<button class="btn ghost small" onclick="moveMenu('up','${row[idKey]}')">上移</button>
+    <button class="btn ghost small" onclick="moveMenu('down','${row[idKey]}')">下移</button>` : ''}
     ${key === 'user' ? `<a class="btn ghost small" href="/manage/user/organization/${row[idKey]}">组织</a>
     <a class="btn ghost small" href="/manage/user/role/${row[idKey]}">角色</a>
     <a class="btn ghost small" href="/manage/user/permission/${row[idKey]}">权限</a>` : ''}
     ${key === 'role' ? `<a class="btn ghost small" href="/manage/role/permission/${row[idKey]}">权限</a>` : ''}</td></tr>`).join('')}</tbody></table></div>`
     : '<div class="empty">暂无数据</div>';
   shell(key, res.label, `<div class="card">${toolbar}${table}</div>`);
+  if (key === 'menu') bindMenuDrag();
+}
+window.moveMenu = async function(dir, id) {
+  const data = await api(`/manage/menu/${dir}/${id}`);
+  if (data && data.code === 1) location.reload(); else alert((data && data.message) || '移动失败');
+};
+async function moveMenuTo(sourceId, targetId) {
+  const list = await api('/manage/menu/list?offset=0&limit=1000&sort=orders&order=asc');
+  const all = (list && list.rows) || [];
+  const src = all.find(r => String(r.menuId) === String(sourceId));
+  const tgt = all.find(r => String(r.menuId) === String(targetId));
+  if (!src || !tgt) return;
+  if ((src.pid ?? null) !== (tgt.pid ?? null)) { alert('只能在同一上级菜单内拖动排序'); return; }
+  const siblings = all.filter(r => (r.pid ?? null) === (src.pid ?? null))
+    .sort((a, b) => (a.orders ?? 0) - (b.orders ?? 0));
+  const from = siblings.findIndex(r => r.menuId === src.menuId);
+  const to = siblings.findIndex(r => r.menuId === tgt.menuId);
+  if (from < 0 || to < 0 || from === to) return;
+  const dir = from > to ? 'up' : 'down';
+  for (let i = from; i !== to; i += (from > to ? -1 : 1)) {
+    const r = await api(`/manage/menu/${dir}/${src.menuId}`);
+    if (!r || r.code !== 1) { alert((r && r.message) || '移动失败'); break; }
+  }
+  location.reload();
+}
+function bindMenuDrag() {
+  document.querySelectorAll('tr[data-menu-id]').forEach(tr => {
+    tr.addEventListener('dragstart', e => {
+      dragMenuId = tr.dataset.menuId;
+      dragMenuPid = tr.dataset.pid;
+      tr.classList.add('dragging');
+      if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+    });
+    tr.addEventListener('dragend', () => {
+      tr.classList.remove('dragging');
+      document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+      dragMenuId = null; dragMenuPid = null;
+    });
+    tr.addEventListener('dragover', e => { e.preventDefault(); tr.classList.add('drag-over'); });
+    tr.addEventListener('dragleave', () => tr.classList.remove('drag-over'));
+    tr.addEventListener('drop', async e => {
+      e.preventDefault();
+      tr.classList.remove('drag-over');
+      const targetId = tr.dataset.menuId;
+      if (!dragMenuId || dragMenuId === targetId) return;
+      if (dragMenuPid !== tr.dataset.pid) { alert('只能在同一上级菜单内拖动排序'); return; }
+      const sourceId = dragMenuId;
+      dragMenuId = null; dragMenuPid = null;
+      await moveMenuTo(sourceId, targetId);
+    });
+  });
 }
 window.removeRow = async function(key, id) {
   if (!confirm(`确认删除 ${key} #${id} ？`)) return;
