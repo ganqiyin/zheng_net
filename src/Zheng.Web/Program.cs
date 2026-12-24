@@ -49,6 +49,7 @@ builder.Services.AddControllers(options =>
     });
 
 builder.Services.AddSignalR();
+builder.Services.AddSingleton<MessageHistoryStore>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {

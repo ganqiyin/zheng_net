@@ -276,6 +276,49 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
     }
 
     [Fact]
+    public async Task Message_History_Requires_AccessKey_And_Returns_Recent_Messages()
+    {
+        var client = NewClient();
+
+        var unauthorizedRes = await client.GetAsync("/message/history");
+        var unauthorized = await ReadJsonAsync(unauthorizedRes);
+        Assert.Equal(401, unauthorized.GetProperty("code").GetInt32());
+        Assert.Equal("unauthorized", unauthorized.GetProperty("message").GetString());
+
+        using (var first = new HttpRequestMessage(HttpMethod.Post, "/message/publish")
+        {
+            Content = new StringContent(
+                "{\"type\":\"broadcast\",\"namespace\":\"/\",\"accessKey\":\"1\",\"payload\":{\"msg\":\"history-1\"}}",
+                Encoding.UTF8, "application/json")
+        })
+        {
+            var res = await client.SendAsync(first);
+            Assert.Equal(1, (await ReadJsonAsync(res)).GetProperty("code").GetInt32());
+        }
+
+        using (var second = new HttpRequestMessage(HttpMethod.Post, "/message/publish")
+        {
+            Content = new StringContent(
+                "{\"type\":\"topics\",\"namespace\":\"/\",\"accessKey\":\"1\",\"topics\":[\"news\"],\"payload\":{\"msg\":\"history-2\"}}",
+                Encoding.UTF8, "application/json")
+        })
+        {
+            var res = await client.SendAsync(second);
+            Assert.Equal(1, (await ReadJsonAsync(res)).GetProperty("code").GetInt32());
+        }
+
+        var historyRes = await client.GetAsync("/message/history?limit=10&accessKey=1");
+        var history = await ReadJsonAsync(historyRes);
+        Assert.Equal(1, history.GetProperty("code").GetInt32());
+        var items = history.GetProperty("data").EnumerateArray().ToList();
+        Assert.True(items.Count >= 2);
+        Assert.Equal("history-2", items[0].GetProperty("payload").GetProperty("msg").GetString());
+        Assert.Equal("topics", items[0].GetProperty("type").GetString());
+        Assert.Contains("news", items[0].GetProperty("topics").EnumerateArray().Select(x => x.GetString()));
+        Assert.Contains(items, x => x.GetProperty("payload").GetProperty("msg").GetString() == "history-1");
+    }
+
+    [Fact]
     public async Task Cms_Menu_Up_Swaps_Sibling_Order_Via_Api()
     {
         var client = await LoginAdminAsync();

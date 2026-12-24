@@ -91,9 +91,60 @@ namespace Zheng.Platform.Message
             => ClientMap.TryGetValue(clientId, out var id) ? id : null;
     }
 
+    /// <summary>消息历史条目</summary>
+    public class MessageHistoryItem
+    {
+        public string Type { get; set; }
+        public string Namespace { get; set; }
+        public object Payload { get; set; }
+        public string[] Topics { get; set; }
+        public string[] Clients { get; set; }
+        public DateTimeOffset Time { get; set; }
+    }
+
+    /// <summary>进程内消息历史（环形缓冲，默认保留最近 200 条，重启后清空）</summary>
+    public class MessageHistoryStore
+    {
+        private const int MaxItems = 200;
+        private readonly object _lock = new();
+        private readonly Queue<MessageHistoryItem> _items = new();
+
+        public void Add(PublishDto dto, object payload)
+        {
+            if (dto == null) return;
+            var item = new MessageHistoryItem
+            {
+                Type = dto.Type,
+                Namespace = dto.Namespace,
+                Payload = payload,
+                Topics = dto.Topics ?? Array.Empty<string>(),
+                Clients = dto.Clients ?? Array.Empty<string>(),
+                Time = DateTimeOffset.UtcNow
+            };
+            lock (_lock)
+            {
+                _items.Enqueue(item);
+                while (_items.Count > MaxItems) _items.Dequeue();
+            }
+        }
+
+        public List<MessageHistoryItem> Get(int limit, string ns = null)
+        {
+            if (limit <= 0) limit = 20;
+            if (limit > MaxItems) limit = MaxItems;
+            lock (_lock)
+            {
+                IEnumerable<MessageHistoryItem> query = _items;
+                if (!string.IsNullOrWhiteSpace(ns))
+                    query = query.Where(x => string.Equals(x.Namespace ?? "/", ns, StringComparison.Ordinal));
+                return query.Reverse().Take(limit).ToList();
+            }
+        }
+    }
+
     public static class MessageBroadcaster
     {
-        public static async Task<BaseResult> PublishAsync(IHubContext<MessageHub> hubContext, PublishDto dto)
+        public static async Task<BaseResult> PublishAsync(IHubContext<MessageHub> hubContext, PublishDto dto, MessageHistoryStore history = null)
         {
             if (hubContext == null) return new BaseResult(-1, "error", "publish error");
             if (dto == null || string.IsNullOrWhiteSpace(dto.Type))
@@ -125,6 +176,7 @@ namespace Zheng.Platform.Message
                 default:
                     return new BaseResult(-1, "error", "publish error");
             }
+            history?.Add(dto, payload);
             return new BaseResult(1, "success", null);
         }
     }
@@ -141,11 +193,13 @@ namespace Zheng.Platform.Message
     {
         private readonly IHubContext<MessageHub> _hubContext;
         private readonly MessageOptions _options;
+        private readonly MessageHistoryStore _history;
 
-        public MessagePublishController(IHubContext<MessageHub> hubContext, IOptions<MessageOptions> options)
+        public MessagePublishController(IHubContext<MessageHub> hubContext, IOptions<MessageOptions> options, MessageHistoryStore history)
         {
             _hubContext = hubContext;
             _options = options?.Value ?? new MessageOptions();
+            _history = history;
         }
 
         [HttpPost("/message/publish")]
@@ -156,7 +210,34 @@ namespace Zheng.Platform.Message
                 accessKey = Request.Headers["X-AccessKey"].FirstOrDefault();
             if (!MessageAuth.IsValid(_options, accessKey))
                 return new BaseResult(401, "unauthorized", "invalid accessKey");
-            return await MessageBroadcaster.PublishAsync(_hubContext, publishDto);
+            return await MessageBroadcaster.PublishAsync(_hubContext, publishDto, _history);
+        }
+    }
+
+    /// <summary>消息历史查询接口（返回最近推送记录，最新在前）</summary>
+    public class MessageHistoryController : ControllerBase
+    {
+        private readonly MessageHistoryStore _history;
+        private readonly MessageOptions _options;
+
+        public MessageHistoryController(MessageHistoryStore history, IOptions<MessageOptions> options)
+        {
+            _history = history;
+            _options = options?.Value ?? new MessageOptions();
+        }
+
+        [HttpGet("/message/history")]
+        public BaseResult History(
+            [FromQuery] int limit = 20,
+            [FromQuery(Name = "namespace")] string ns = null,
+            [FromQuery] string accessKey = null)
+        {
+            var key = string.IsNullOrEmpty(accessKey)
+                ? Request.Headers["X-AccessKey"].FirstOrDefault()
+                : accessKey;
+            if (!MessageAuth.IsValid(_options, key))
+                return new BaseResult(401, "unauthorized", "invalid accessKey");
+            return new BaseResult(1, "success", _history.Get(limit, ns));
         }
     }
 }

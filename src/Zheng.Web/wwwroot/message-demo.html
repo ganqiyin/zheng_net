@@ -71,6 +71,7 @@
       <button id="sendBroadcast">HTTP 广播测试</button>
       <button id="sendTopics" class="ghost">HTTP 主题测试</button>
       <button id="sendClients" class="ghost">HTTP 点对点测试</button>
+      <button id="historyBtn" class="ghost">加载历史</button>
       <button id="clearBtn" class="warn" style="margin-left:auto">清空消息</button>
     </div>
     <p class="hint">收到服务端 <code>message(payload, namespace)</code> 推送后显示在下方。</p>
@@ -102,7 +103,7 @@ function setStatus(status, text) {
   $('subscribeBtn').disabled = !connected;
   $('connectBtn').disabled = connected;
 }
-function renderMessage(payload, ns) {
+function renderMessage(payload, ns, timeText) {
   if (messageCount === 0) $('messages').innerHTML = '';
   messageCount++;
   const div = document.createElement('div');
@@ -110,7 +111,7 @@ function renderMessage(payload, ns) {
   const head = document.createElement('div');
   head.className = 'msg-head';
   const time = document.createElement('span');
-  time.textContent = new Date().toLocaleTimeString();
+  time.textContent = timeText || new Date().toLocaleTimeString();
   const tag = document.createElement('span');
   tag.className = 'msg-tag';
   tag.textContent = 'namespace: ' + (ns || '/');
@@ -202,6 +203,20 @@ $('sendClients').onclick = () => publish({
   clients: [$('clientId').value.trim()],
   payload: { from: 'web-demo', kind: 'direct', text: 'hello client', sentAt: new Date().toISOString() }
 });
+$('historyBtn').onclick = async () => {
+  try {
+    const url = '/message/history?limit=20&accessKey=' + encodeURIComponent($('accessKey').value);
+    const res = await fetch(url);
+    const data = await res.json();
+    if (data.code !== 1) { log('加载历史失败：' + JSON.stringify(data)); return; }
+    const items = Array.isArray(data.data) ? data.data : [];
+    log('加载历史 ' + items.length + ' 条');
+    // 接口按最新在前返回，渲染时按时间正序 prepend
+    items.slice().reverse().forEach(item => {
+      renderMessage(item.payload, item.namespace, item.time ? new Date(item.time).toLocaleTimeString() : '');
+    });
+  } catch (e) { log('加载历史异常：' + (e.message || e)); }
+};
 $('clearBtn').onclick = () => {
   messageCount = 0;
   $('messages').innerHTML = '<div class="empty">暂无消息</div>';
