@@ -2,6 +2,8 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.OpenApi;
+using Swashbuckle.AspNetCore.SwaggerGen;
 using Zheng.Common;
 using Zheng.Data;
 using Zheng.Upms;
@@ -45,6 +47,17 @@ builder.Services.AddControllers(options =>
     });
 
 builder.Services.AddSignalR();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "zheng .NET 10 API",
+        Version = "v1",
+        Description = "zheng 项目 .NET 10 移植版接口文档（UPMS / CMS / UCENTER / PAY / OSS / MESSAGE / API / WECHAT）"
+    });
+    options.OperationFilter<ApiOperationSummaryFilter>();
+});
 
 // UPMS 模块服务
 // 会话/SSO code 存储：默认内存实现；Zheng:Upms:SessionStore=Redis 时切换 Redis（对应原 UpmsSessionDao）
@@ -173,6 +186,7 @@ app.Use(async (context, next) =>
 });
 
 app.UseStaticFiles();
+app.UseSwagger(options => options.RouteTemplate = "openapi/{documentName}.json");
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -198,6 +212,7 @@ using (var scope = app.Services.CreateScope())
 app.MapControllers();
 app.MapHub<MessageHub>("/message-hub");
 app.MapGet("/health", () => Results.Ok(new { status = "ok", framework = ".NET 10" }));
+app.MapGet("/swagger", () => Results.Redirect("/openapi.html"));
 
 app.Run();
 
@@ -217,6 +232,19 @@ static async Task WriteAuthErrorAsync(Microsoft.AspNetCore.Authentication.Redire
     context.Response.StatusCode = statusCode;
     context.Response.ContentType = "application/json; charset=utf-8";
     await context.Response.WriteAsJsonAsync(new BaseResult(statusCode, message, null));
+}
+
+/// <summary>将控制器上的 ApiOperationAttribute 映射为 OpenAPI summary。</summary>
+public class ApiOperationSummaryFilter : IOperationFilter
+{
+    public void Apply(OpenApiOperation operation, OperationFilterContext context)
+    {
+        var attribute = context.MethodInfo
+            .GetCustomAttributes(typeof(ApiOperationAttribute), false)
+            .OfType<ApiOperationAttribute>()
+            .FirstOrDefault();
+        if (attribute != null) operation.Summary = attribute.Value;
+    }
 }
 
 public partial class Program

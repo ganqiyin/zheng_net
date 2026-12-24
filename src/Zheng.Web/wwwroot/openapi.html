@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>zheng API 文档</title>
+<style>
+  :root { --primary:#2d6cdf; --bg:#f5f7fb; --card:#fff; --text:#1f2937; --muted:#6b7280; --border:#e5e7eb; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--text); line-height:1.6; }
+  a { color:var(--primary); text-decoration:none; }
+  .top { background:#0f172a; color:#e2e8f0; padding:16px 24px; }
+  .top h1 { margin:0; font-size:20px; color:#fff; }
+  .top p { margin:4px 0 0; color:#94a3b8; font-size:13px; }
+  .top a { color:#93c5fd; margin-left:14px; font-size:13px; }
+  .toolbar { max-width:1080px; margin:18px auto 0; padding:0 20px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .toolbar input { flex:1; min-width:220px; padding:9px 12px; border:1px solid var(--border); border-radius:8px; font-size:14px; }
+  .toolbar button { padding:9px 14px; border:0; border-radius:8px; background:var(--primary); color:#fff; cursor:pointer; font-size:13px; }
+  .wrap { max-width:1080px; margin:16px auto 40px; padding:0 20px; }
+  .group { margin-bottom:22px; }
+  .group-title { font-size:15px; margin:0 0 10px; color:#334155; letter-spacing:.03em; }
+  .op { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:14px 16px; margin-bottom:10px; }
+  .op-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; cursor:pointer; }
+  .method { display:inline-block; min-width:58px; text-align:center; padding:2px 8px; border-radius:6px; color:#fff; font-size:12px; font-weight:600; }
+  .m-get { background:#2563eb; } .m-post { background:#16a34a; } .m-put { background:#d97706; } .m-delete { background:#dc2626; }
+  .m-patch { background:#7c3aed; } .m-other { background:#64748b; }
+  .path { font-family:Consolas,monospace; font-size:13px; color:#0f172a; word-break:break-all; }
+  .summary { color:var(--muted); font-size:13px; flex:1; }
+  .op-body { display:none; margin-top:12px; border-top:1px dashed var(--border); padding-top:10px; font-size:13px; }
+  .op.open .op-body { display:block; }
+  .op-body h4 { margin:12px 0 6px; font-size:13px; color:#334155; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  th, td { border:1px solid var(--border); padding:5px 8px; text-align:left; vertical-align:top; }
+  th { background:#f8fafc; color:#475569; }
+  .muted { color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+<div class="top">
+  <h1 id="docTitle">zheng .NET 10 API</h1>
+  <p id="docDesc">正在加载 OpenAPI 文档...</p>
+  <div><a href="/openapi/v1.json" target="_blank">原始 JSON</a><a href="/">公开站点</a><a href="/sso/login">管理后台</a></div>
+</div>
+<div class="toolbar">
+  <input id="filter" placeholder="按路径、方法或摘要过滤，如 blog、POST、用户">
+  <button id="expandBtn" type="button">全部展开</button>
+  <button id="collapseBtn" type="button">全部收起</button>
+</div>
+<div class="wrap" id="app"><div class="op"><div class="muted">加载中...</div></div></div>
+<script>
+function esc(v){ return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function schemaText(schema){
+  if(!schema) return '';
+  if(schema.$ref) return String(schema.$ref).split('/').pop();
+  if(schema.type === 'array') return (schemaText(schema.items) || 'object') + '[]';
+  const t = schema.type || (schema.properties ? 'object' : '');
+  return t || '';
+}
+function paramsHtml(op){
+  const rows = [];
+  (op.parameters || []).forEach(p => rows.push(
+    `<tr><td>${esc(p.name)}</td><td>${esc(p.in)}</td><td>${p.required ? '是' : '否'}</td><td>${esc(schemaText(p.schema) || p.description || '')}</td></tr>`));
+  if(!rows.length) return '';
+  return `<h4>参数</h4><table><thead><tr><th>名称</th><th>位置</th><th>必填</th><th>类型/说明</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+}
+function bodyHtml(op){
+  const rb = op.requestBody;
+  if(!rb || !rb.content) return '';
+  const rows = Object.entries(rb.content).map(([ct, val]) => {
+    const s = val && val.schema ? val.schema : null;
+    const ref = s && s.$ref ? s.$ref.split('/').pop() : schemaText(s);
+    const props = s && s.properties ? Object.keys(s.properties).join(', ') : '';
+    return `<tr><td>${esc(ct)}</td><td>${esc(ref || '')}</td><td>${esc(props)}</td></tr>`;
+  });
+  return `<h4>请求体</h4><table><thead><tr><th>Content-Type</th><th>Schema</th><th>字段</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+}
+function responsesHtml(op){
+  if(!op.responses) return '';
+  const rows = Object.entries(op.responses).map(([code, val]) =>
+    `<tr><td>${esc(code)}</td><td>${esc((val && val.description) || '')}</td></tr>`);
+  return `<h4>响应</h4><table><thead><tr><th>状态码</th><th>说明</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+}
+let allOps = [];
+async function load(){
+  const app = document.getElementById('app');
+  try {
+    const res = await fetch('/openapi/v1.json');
+    if(!res.ok) throw new Error('HTTP ' + res.status);
+    const doc = await res.json();
+    const info = doc.info || {};
+    document.title = (info.title || 'zheng API') + ' 文档';
+    document.getElementById('docTitle').textContent = info.title || 'zheng API';
+    document.getElementById('docDesc').textContent = (info.version ? '版本 ' + info.version + ' · ' : '') + (info.description || '');
+    const groups = {};
+    Object.entries(doc.paths || {}).forEach(([path, methods]) => {
+      Object.entries(methods).forEach(([method, op]) => {
+        if(!op || typeof op !== 'object') return;
+        const tag = (op.tags && op.tags[0]) || '其他';
+        (groups[tag] = groups[tag] || []).push({ path, method: method.toLowerCase(), op });
+      });
+    });
+    const tagNames = Object.keys(groups).sort();
+    allOps = [];
+    app.innerHTML = tagNames.map(tag => `<div class="group" data-group="${esc(tag)}">
+        <h3 class="group-title">${esc(tag)} <span class="muted">(${groups[tag].length})</span></h3>
+        ${groups[tag].sort((a,b)=>a.path.localeCompare(b.path) || a.method.localeCompare(b.method)).map((item, idx) => {
+          const key = allOps.push(item) - 1;
+          const m = item.method;
+          const mClass = ['get','post','put','delete','patch'].includes(m) ? 'm-' + m : 'm-other';
+          return `<div class="op" data-idx="${key}" data-search="${esc((item.path + ' ' + m + ' ' + (item.op.summary || '')).toLowerCase())}">
+            <div class="op-head"><span class="method ${mClass}">${esc(m.toUpperCase())}</span>
+              <span class="path">${esc(item.path)}</span>
+              <span class="summary">${esc(item.op.summary || item.op.description || '')}</span></div>
+            <div class="op-body">
+              ${item.op.description ? `<div class="muted">${esc(item.op.description)}</div>` : ''}
+              ${paramsHtml(item.op)}${bodyHtml(item.op)}${responsesHtml(item.op)}
+            </div></div>`;
+        }).join('')}
+      </div>`).join('') || '<div class="op"><div class="muted">文档中没有接口</div></div>';
+
+    app.querySelectorAll('.op-head').forEach(head => {
+      head.addEventListener('click', () => head.parentElement.classList.toggle('open'));
+    });
+    document.getElementById('filter').addEventListener('input', applyFilter);
+  } catch(e) {
+    app.innerHTML = `<div class="op"><div class="muted">加载 OpenAPI 文档失败：${esc(e.message)}</div></div>`;
+  }
+}
+function applyFilter(){
+  const kw = document.getElementById('filter').value.trim().toLowerCase();
+  document.querySelectorAll('.op').forEach(el => {
+    const hit = !kw || (el.dataset.search || '').includes(kw);
+    el.style.display = hit ? '' : 'none';
+  });
+  document.querySelectorAll('.group').forEach(g => {
+    const visible = Array.from(g.querySelectorAll('.op')).some(el => el.style.display !== 'none');
+    g.style.display = visible ? '' : 'none';
+  });
+}
+document.getElementById('expandBtn').onclick = () => document.querySelectorAll('.op').forEach(el => el.classList.add('open'));
+document.getElementById('collapseBtn').onclick = () => document.querySelectorAll('.op').forEach(el => el.classList.remove('open'));
+load();
+</script>
+</body>
+</html>

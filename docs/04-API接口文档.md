@@ -315,6 +315,9 @@ title=.NET10+迁移测试文章&author=zheng&description=dotnet10+port&status=1&
 | Demo | GET | `/jsp` | 演示 HTML |
 | Demo | GET | `/thymeleaf` | `{ host, users: [{id,age,name}] }` |
 | 宿主附加 | GET | `/health` | `{ "status": "ok", "framework": ".NET 10" }` |
+| 宿主附加 | GET | `/openapi/v1.json` | OpenAPI 3 文档（Swashbuckle.AspNetCore 生成，标题 `zheng .NET 10 API`） |
+| 宿主附加 | GET | `/openapi.html` | 本地离线 API 文档页（加载 `/openapi/v1.json`，支持路径/方法/摘要过滤与操作详情展开） |
+| 宿主附加 | GET | `/swagger` | 302 重定向到 `/openapi.html` |
 
 消息推送示例：
 
@@ -351,3 +354,10 @@ await client.StartAsync();
 await client.RegisterAsync("client-1");
 await client.SubscribeTopicsAsync(new[] { "news" });
 ```
+
+## 10. 在线 API 文档
+
+- 浏览器打开 `http://127.0.0.1:5005/openapi.html` 查看全部控制器接口；页面支持关键字过滤、全部展开/收起、点击接口行展开参数/请求体/响应说明。
+- 原始 OpenAPI JSON：`http://127.0.0.1:5005/openapi/v1.json`。
+- 管理后台右上角提供“API 文档”入口；控制器上的 `[ApiOperation("...")]` 会自动映射为接口 summary。
+- 文档页与 JSON 端点无需登录即可访问；敏感接口的权限要求仍以各控制器 `[RequiresPermissions]` 校验为准。

@@ -132,6 +132,32 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
     }
 
     [Fact]
+    public async Task OpenApi_Document_And_Viewer_Available()
+    {
+        var client = NewClient();
+
+        var docRes = await client.GetAsync("/openapi/v1.json");
+        Assert.Equal(HttpStatusCode.OK, docRes.StatusCode);
+        Assert.Contains("application/json", docRes.Content.Headers.ContentType.ToString());
+        var doc = await ReadJsonAsync(docRes);
+        Assert.StartsWith("3.", doc.GetProperty("openapi").GetString());
+        Assert.Equal("zheng .NET 10 API", doc.GetProperty("info").GetProperty("title").GetString());
+
+        var paths = doc.GetProperty("paths");
+        Assert.True(paths.TryGetProperty("/blog", out _));
+        Assert.True(paths.TryGetProperty("/manage/user/list", out _));
+        Assert.True(paths.TryGetProperty("/message/publish", out _));
+
+        var viewer = await client.GetAsync("/openapi.html");
+        Assert.Equal(HttpStatusCode.OK, viewer.StatusCode);
+        Assert.Contains("OpenAPI", await viewer.Content.ReadAsStringAsync());
+
+        var swagger = await client.GetAsync("/swagger");
+        Assert.Equal(HttpStatusCode.Redirect, swagger.StatusCode);
+        Assert.Equal("/openapi.html", swagger.Headers.Location?.ToString());
+    }
+
+    [Fact]
     public async Task Admin_Login_And_Protected_Api_Work_EndToEnd()
     {
         var anonymous = NewClient();

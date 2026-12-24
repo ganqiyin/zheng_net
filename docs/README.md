@@ -17,7 +17,7 @@
 | `src/Zheng.Platform` | Api / Message / Wechat / Demo 模块（SignalR 消息推送服务端、测试接口、演示接口） |
 | `src/Zheng.Message.Sdk` | 消息推送 SDK：`MessageHelper`（HTTP 推送客户端）与 `MessageClient`（SignalR 客户端），含 accessKey 鉴权 |
 | `src/Zheng.Web` | ASP.NET Core 10 宿主：Cookie 认证、权限过滤、操作日志、内置管理后台与公开站点 SPA、SignalR、数据库初始化 |
-| `tests/Zheng.Tests` | xUnit 自动化测试：工具类、认证、权限计算/排除、权限缓存与失效、权限树、用户权限隔离、会话存储、消息鉴权、支付宝/OSS 签名、菜单排序、文章查询，以及 `WebApplicationFactory` 端到端测试等 36 个用例 |
+| `tests/Zheng.Tests` | xUnit 自动化测试：工具类、认证、权限计算/排除、权限缓存与失效、权限树、用户权限隔离、会话存储、消息鉴权、支付宝/OSS 签名、菜单排序、文章查询，以及 `WebApplicationFactory` 端到端测试等 37 个用例 |
 | `sql/zheng.sql` | 适配 MySQL 8.4 的建表 + 初始化脚本（36 张表） |
 | `sql/seed-data.sql` | 供 SQLite 首次启动自动导入的 291 条种子数据（显式列名） |
 | `docs/` | 架构、模块对照、数据库、API、部署验证与差异说明 |
@@ -34,6 +34,7 @@ dotnet run --urls http://127.0.0.1:5005
 - 管理后台：<http://127.0.0.1:5005/sso/login>（种子帐号 `admin` / `123456`）。
 - 公开站点（浏览器访问）：<http://127.0.0.1:5005/>（首页）、`/blog`、`/news`、`/qa`、`/topic/list` 等。
 - API 接口（`Accept: application/json` 或 `?format=json`）：`/`、`/blog`、`/news`、`/qa`、`/test` 等返回 JSON。
+- API 文档：<http://127.0.0.1:5005/openapi.html>（原始 OpenAPI：<http://127.0.0.1:5005/openapi/v1.json>，`/swagger` 重定向到文档页）。
 - 健康检查：<http://127.0.0.1:5005/health>。
 
 ## 使用 MySQL 运行
