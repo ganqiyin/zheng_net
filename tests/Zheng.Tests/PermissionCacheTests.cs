@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Zheng.Data;
 using Zheng.Data.Entities;
+using StackExchange.Redis;
 using Zheng.Upms;
 using Xunit;
 
@@ -135,5 +136,60 @@ public class PermissionCacheTests : IDisposable
         await userService.UpdateByPrimaryKeySelectiveAsync(incoming);
         var lockedValues = await api.GetPermissionsByUsernameAsync("cacheuser");
         Assert.Empty(lockedValues);
+    }
+
+    [Fact]
+    public void Distributed_Redis_Cache_Shares_Entries_And_Invalidates_Across_Instances()
+    {
+        IConnectionMultiplexer connection;
+        try
+        {
+            connection = ConnectionMultiplexer.Connect(new ConfigurationOptions
+            {
+                EndPoints = { "127.0.0.1:6379" },
+                AbortOnConnectFail = true,
+                ConnectTimeout = 500,
+                SyncTimeout = 500
+            });
+        }
+        catch
+        {
+            // 本机未运行 Redis 时跳过分布式缓存用例；内存缓存用例仍会执行
+            return;
+        }
+
+        using (connection)
+        {
+            var prefix = "zheng:it:perm:" + Guid.NewGuid().ToString("N") + ":";
+            try
+            {
+                var instanceA = new UpmsPermissionCache(60, connection, prefix);
+                var instanceB = new UpmsPermissionCache(60, connection, prefix);
+                Assert.True(instanceA.Distributed);
+
+                instanceA.Set("perm:1", new List<string> { "a", "b" });
+                Assert.True(instanceB.TryGet<List<string>>("perm:1", out var shared));
+                Assert.Equal(new[] { "a", "b" }, shared);
+
+                // B 实例清空版本号，A 实例立即读取不到旧缓存
+                instanceB.Clear();
+                Assert.False(instanceA.TryGet<List<string>>("perm:1", out _));
+
+                instanceA.Set("perm:2", new List<string> { "c" });
+                instanceA.Remove("perm:2");
+                Assert.False(instanceA.TryGet<List<string>>("perm:2", out _));
+            }
+            finally
+            {
+                var db = connection.GetDatabase();
+                foreach (var endpoint in connection.GetEndPoints())
+                {
+                    var server = connection.GetServer(endpoint);
+                    if (!server.IsConnected) continue;
+                    foreach (var key in server.Keys(pattern: prefix + "*"))
+                        db.KeyDelete(key);
+                }
+            }
+        }
     }
 }

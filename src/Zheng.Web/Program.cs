@@ -97,11 +97,13 @@ builder.Services.AddRateLimiter(options =>
 // UPMS 模块服务
 // 会话/SSO code 存储：默认内存实现；Zheng:Upms:SessionStore=Redis 时切换 Redis（对应原 UpmsSessionDao）
 var sessionStoreMode = builder.Configuration["Zheng:Upms:SessionStore"] ?? "Memory";
+var keyPrefix = builder.Configuration["Zheng:Upms:SessionKeyPrefix"] ?? "zheng:upms:";
+StackExchange.Redis.IConnectionMultiplexer redisMultiplexer = null;
 if (string.Equals(sessionStoreMode, "Redis", StringComparison.OrdinalIgnoreCase))
 {
     var redisConnectionString = builder.Configuration.GetConnectionString("Redis") ?? "127.0.0.1:6379";
     var redis = StackExchange.Redis.ConnectionMultiplexer.Connect(redisConnectionString);
-    var keyPrefix = builder.Configuration["Zheng:Upms:SessionKeyPrefix"] ?? "zheng:upms:";
+    redisMultiplexer = redis;
     builder.Services.AddSingleton<StackExchange.Redis.IConnectionMultiplexer>(redis);
     builder.Services.AddSingleton<IUpmsSessionStore>(new RedisUpmsSessionStore(redis, keyPrefix));
 }
@@ -112,7 +114,7 @@ else
 var permissionCacheSeconds = 60;
 if (int.TryParse(builder.Configuration["Zheng:Upms:PermissionCacheSeconds"], out var configuredCacheSeconds))
     permissionCacheSeconds = configuredCacheSeconds;
-builder.Services.AddSingleton(new UpmsPermissionCache(permissionCacheSeconds));
+builder.Services.AddSingleton(new UpmsPermissionCache(permissionCacheSeconds, redisMultiplexer, keyPrefix + "perm:"));
 builder.Services.AddScoped<UpmsApiService>();
 builder.Services.AddScoped<UpmsUserService>();
 builder.Services.AddScoped<UpmsRoleService>();
