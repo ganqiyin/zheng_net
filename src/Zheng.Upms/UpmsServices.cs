@@ -27,10 +27,12 @@ public enum LoginStatus
 public class UpmsApiService
 {
     private readonly ZhengDbContext _db;
+    private readonly UpmsPermissionCache _cache;
 
-    public UpmsApiService(ZhengDbContext db)
+    public UpmsApiService(ZhengDbContext db, UpmsPermissionCache cache = null)
     {
         _db = db;
+        _cache = cache;
     }
 
     public virtual async Task<UpmsUser> SelectUpmsUserByUsernameAsync(string username)
@@ -89,7 +91,13 @@ public class UpmsApiService
     }
 
     public virtual async Task<List<UpmsPermission>> SelectUpmsPermissionByUpmsUserIdByCacheAsync(int userId)
-        => await SelectUpmsPermissionByUpmsUserIdAsync(userId);
+    {
+        var key = "perm:" + userId;
+        if (_cache != null && _cache.TryGet<List<UpmsPermission>>(key, out var cached)) return cached;
+        var result = await SelectUpmsPermissionByUpmsUserIdAsync(userId);
+        if (_cache != null && result != null) _cache.Set(key, result);
+        return result;
+    }
 
     public virtual async Task<List<UpmsRole>> SelectUpmsRoleByUpmsUserIdAsync(int userId)
     {
@@ -105,7 +113,13 @@ public class UpmsApiService
     }
 
     public virtual async Task<List<UpmsRole>> SelectUpmsRoleByUpmsUserIdByCacheAsync(int userId)
-        => await SelectUpmsRoleByUpmsUserIdAsync(userId);
+    {
+        var key = "role:" + userId;
+        if (_cache != null && _cache.TryGet<List<UpmsRole>>(key, out var cached)) return cached;
+        var result = await SelectUpmsRoleByUpmsUserIdAsync(userId);
+        if (_cache != null && result != null) _cache.Set(key, result);
+        return result;
+    }
 
     public virtual async Task<List<UpmsRolePermission>> SelectUpmsRolePermisstionByUpmsRoleIdAsync(int roleId)
         => await _db.UpmsRolePermissions.AsNoTracking().Where(rp => rp.RoleId == roleId).ToListAsync();
@@ -127,21 +141,28 @@ public class UpmsApiService
 
     public virtual async Task<List<string>> GetPermissionsByUsernameAsync(string username)
     {
+        var key = "perm-values:" + username;
+        if (_cache != null && _cache.TryGet<List<string>>(key, out var cached)) return cached;
         var user = await SelectUpmsUserByUsernameAsync(username);
         if (user == null) return new List<string>();
-        var permissions = await SelectUpmsPermissionByUpmsUserIdAsync(user.UserId);
-        return permissions == null
+        var permissions = await SelectUpmsPermissionByUpmsUserIdByCacheAsync(user.UserId);
+        var values = permissions == null
             ? new List<string>()
             : permissions.Where(p => !string.IsNullOrWhiteSpace(p.PermissionValue))
                 .Select(p => p.PermissionValue).Distinct().ToList();
+        if (_cache != null) _cache.Set(key, values);
+        return values;
     }
 }
 
 /// <summary>对应 UpmsUserService</summary>
 public class UpmsUserService : BaseService<UpmsUser>
 {
-    public UpmsUserService(ZhengDbContext db) : base(db)
+    private readonly UpmsPermissionCache _cache;
+
+    public UpmsUserService(ZhengDbContext db, UpmsPermissionCache cache = null) : base(db)
     {
+        _cache = cache;
     }
 
     /// <summary>创建用户；帐号已存在返回 null</summary>
@@ -151,14 +172,88 @@ public class UpmsUserService : BaseService<UpmsUser>
         if (exists) return null;
         Db.UpmsUsers.Add(user);
         await Db.SaveChangesAsync();
+        _cache?.Clear();
         return user;
+    }
+
+    public override async Task<int> InsertSelectiveAsync(UpmsUser entity)
+    {
+        var result = await base.InsertSelectiveAsync(entity);
+        _cache?.Clear();
+        return result;
+    }
+
+    public override async Task<UpmsUser> InsertAndReturnAsync(UpmsUser entity)
+    {
+        var result = await base.InsertAndReturnAsync(entity);
+        _cache?.Clear();
+        return result;
+    }
+
+    public override async Task<int> UpdateByPrimaryKeySelectiveAsync(UpmsUser incoming)
+    {
+        var result = await base.UpdateByPrimaryKeySelectiveAsync(incoming);
+        _cache?.Clear();
+        return result;
+    }
+
+    public override async Task<int> UpdateByPrimaryKeyAsync(UpmsUser incoming)
+    {
+        var result = await base.UpdateByPrimaryKeyAsync(incoming);
+        _cache?.Clear();
+        return result;
+    }
+
+    public override async Task<int> DeleteByPrimaryKeyAsync(int id)
+    {
+        var result = await base.DeleteByPrimaryKeyAsync(id);
+        _cache?.Clear();
+        return result;
     }
 }
 
 public class UpmsRoleService : BaseService<UpmsRole>
 {
-    public UpmsRoleService(ZhengDbContext db) : base(db)
+    private readonly UpmsPermissionCache _cache;
+
+    public UpmsRoleService(ZhengDbContext db, UpmsPermissionCache cache = null) : base(db)
     {
+        _cache = cache;
+    }
+
+    public override async Task<int> InsertSelectiveAsync(UpmsRole entity)
+    {
+        var result = await base.InsertSelectiveAsync(entity);
+        _cache?.Clear();
+        return result;
+    }
+
+    public override async Task<UpmsRole> InsertAndReturnAsync(UpmsRole entity)
+    {
+        var result = await base.InsertAndReturnAsync(entity);
+        _cache?.Clear();
+        return result;
+    }
+
+    public override async Task<int> UpdateByPrimaryKeySelectiveAsync(UpmsRole incoming)
+    {
+        var result = await base.UpdateByPrimaryKeySelectiveAsync(incoming);
+        _cache?.Clear();
+        return result;
+    }
+
+    public override async Task<int> UpdateByPrimaryKeyAsync(UpmsRole incoming)
+    {
+        var result = await base.UpdateByPrimaryKeyAsync(incoming);
+        _cache?.Clear();
+        return result;
+    }
+
+    public override async Task<int> DeleteByPrimaryKeyAsync(int id)
+    {
+        var result = await base.DeleteByPrimaryKeyAsync(id);
+        _cache?.Clear();
+        return result;
     }
 }
 
@@ -189,8 +284,11 @@ public class UpmsLogService : BaseService<UpmsLog>
 /// <summary>对应 UpmsUserRoleService.role(String[] roleIds, int id)</summary>
 public class UpmsUserRoleService : BaseService<UpmsUserRole>
 {
-    public UpmsUserRoleService(ZhengDbContext db) : base(db)
+    private readonly UpmsPermissionCache _cache;
+
+    public UpmsUserRoleService(ZhengDbContext db, UpmsPermissionCache cache = null) : base(db)
     {
+        _cache = cache;
     }
 
     public virtual async Task<int> RoleAsync(string[] roleIds, int id)
@@ -211,6 +309,7 @@ public class UpmsUserRoleService : BaseService<UpmsUserRole>
                 result = 1;
             }
         }
+        _cache?.Clear();
         return result;
     }
 }
@@ -246,8 +345,11 @@ public class UpmsUserOrganizationService : BaseService<UpmsUserOrganization>
 /// <summary>对应 UpmsRolePermissionService.rolePermission(JSONArray datas, int id)</summary>
 public class UpmsRolePermissionService : BaseService<UpmsRolePermission>
 {
-    public UpmsRolePermissionService(ZhengDbContext db) : base(db)
+    private readonly UpmsPermissionCache _cache;
+
+    public UpmsRolePermissionService(ZhengDbContext db, UpmsPermissionCache cache = null) : base(db)
     {
+        _cache = cache;
     }
 
     public virtual async Task<int> RolePermissionAsync(List<PermissionCheckDto> datas, int id)
@@ -277,6 +379,7 @@ public class UpmsRolePermissionService : BaseService<UpmsRolePermission>
             Db.UpmsRolePermissions.RemoveRange(toDelete);
             await Db.SaveChangesAsync();
         }
+        _cache?.Clear();
         return datas.Count;
     }
 }
@@ -284,8 +387,11 @@ public class UpmsRolePermissionService : BaseService<UpmsRolePermission>
 /// <summary>对应 UpmsUserPermissionService.permission(JSONArray datas, int id)</summary>
 public class UpmsUserPermissionService : BaseService<UpmsUserPermission>
 {
-    public UpmsUserPermissionService(ZhengDbContext db) : base(db)
+    private readonly UpmsPermissionCache _cache;
+
+    public UpmsUserPermissionService(ZhengDbContext db, UpmsPermissionCache cache = null) : base(db)
     {
+        _cache = cache;
     }
 
     public virtual async Task<int> PermissionAsync(List<PermissionCheckDto> datas, int id)
@@ -322,6 +428,7 @@ public class UpmsUserPermissionService : BaseService<UpmsUserPermission>
                 }
             }
         }
+        _cache?.Clear();
         return datas.Count;
     }
 }
@@ -329,8 +436,46 @@ public class UpmsUserPermissionService : BaseService<UpmsUserPermission>
 /// <summary>对应 UpmsPermissionService：权限树</summary>
 public class UpmsPermissionService : BaseService<UpmsPermission>
 {
-    public UpmsPermissionService(ZhengDbContext db) : base(db)
+    private readonly UpmsPermissionCache _cache;
+
+    public UpmsPermissionService(ZhengDbContext db, UpmsPermissionCache cache = null) : base(db)
     {
+        _cache = cache;
+    }
+
+    public override async Task<int> InsertSelectiveAsync(UpmsPermission entity)
+    {
+        var result = await base.InsertSelectiveAsync(entity);
+        _cache?.Clear();
+        return result;
+    }
+
+    public override async Task<UpmsPermission> InsertAndReturnAsync(UpmsPermission entity)
+    {
+        var result = await base.InsertAndReturnAsync(entity);
+        _cache?.Clear();
+        return result;
+    }
+
+    public override async Task<int> UpdateByPrimaryKeySelectiveAsync(UpmsPermission incoming)
+    {
+        var result = await base.UpdateByPrimaryKeySelectiveAsync(incoming);
+        _cache?.Clear();
+        return result;
+    }
+
+    public override async Task<int> UpdateByPrimaryKeyAsync(UpmsPermission incoming)
+    {
+        var result = await base.UpdateByPrimaryKeyAsync(incoming);
+        _cache?.Clear();
+        return result;
+    }
+
+    public override async Task<int> DeleteByPrimaryKeyAsync(int id)
+    {
+        var result = await base.DeleteByPrimaryKeyAsync(id);
+        _cache?.Clear();
+        return result;
     }
 
     public class TreeNode

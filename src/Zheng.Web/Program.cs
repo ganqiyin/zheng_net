@@ -61,6 +61,10 @@ else
 {
     builder.Services.AddSingleton<IUpmsSessionStore, UpmsSessionStore>();
 }
+var permissionCacheSeconds = 60;
+if (int.TryParse(builder.Configuration["Zheng:Upms:PermissionCacheSeconds"], out var configuredCacheSeconds))
+    permissionCacheSeconds = configuredCacheSeconds;
+builder.Services.AddSingleton(new UpmsPermissionCache(permissionCacheSeconds));
 builder.Services.AddScoped<UpmsApiService>();
 builder.Services.AddScoped<UpmsUserService>();
 builder.Services.AddScoped<UpmsRoleService>();
