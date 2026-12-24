@@ -13,6 +13,7 @@ dotnet run --urls http://127.0.0.1:5005
 
 - 默认使用 SQLite 开发库（`src/Zheng.Web/zheng.db`，首次启动自动建表并导入原项目种子数据）。
 - 管理后台：<http://127.0.0.1:5005/sso/login>，默认帐号 `admin` / `123456`。
+- 公开站点：<http://127.0.0.1:5005/>（浏览器访问渲染页面；JSON 客户端仍可消费 `/`、`/blog`、`/news`、`/qa` 等接口）。
 - 可选 Redis 会话存储：设置 `Zheng__Upms__SessionStore=Redis`（`ConnectionStrings__Redis=127.0.0.1:6379`）。
 - 使用 MySQL：参考 [部署运行与验证](docs/05-部署运行与验证.md)，导入 `sql/zheng.sql` 并设置 `Database__Provider=MySql`。
 

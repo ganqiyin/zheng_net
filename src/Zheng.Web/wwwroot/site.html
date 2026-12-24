@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>zheng CMS</title>
+<style>
+  :root { --primary:#2d6cdf; --bg:#f5f7fb; --card:#fff; --text:#1f2937; --muted:#6b7280; --border:#e5e7eb; --accent:#0f766e; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--text); line-height:1.65; }
+  a { color:var(--primary); text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  .top { background:#0f172a; color:#e2e8f0; }
+  .top-inner { max-width:1080px; margin:0 auto; padding:0 20px; display:flex; align-items:center; gap:22px; height:60px; flex-wrap:wrap; }
+  .brand { color:#fff; font-size:20px; font-weight:700; letter-spacing:.5px; }
+  .brand small { font-size:11px; color:#94a3b8; font-weight:400; margin-left:6px; }
+  .nav { display:flex; gap:18px; font-size:14px; flex:1; }
+  .nav a { color:#cbd5e1; }
+  .nav a.active, .nav a:hover { color:#fff; text-decoration:none; }
+  .search { display:flex; gap:6px; }
+  .search input { padding:6px 10px; border-radius:7px; border:1px solid #334155; background:#1e293b; color:#fff; width:170px; font-size:13px; }
+  .search button { padding:6px 12px; border-radius:7px; border:0; background:var(--primary); color:#fff; cursor:pointer; font-size:13px; }
+  .wrap { max-width:1080px; margin:24px auto; padding:0 20px; display:grid; grid-template-columns:1fr 270px; gap:22px; }
+  .wrap.single { grid-template-columns:1fr; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:20px; margin-bottom:18px; }
+  h1.page-title { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--muted); font-size:13px; margin-bottom:16px; }
+  .post { padding:16px 0; border-bottom:1px solid var(--border); }
+  .post:last-child { border-bottom:0; }
+  .post h2 { font-size:17px; margin:0 0 6px; }
+  .post h2 a { color:var(--text); }
+  .post h2 a:hover { color:var(--primary); }
+  .post p { margin:0 0 8px; color:#4b5563; font-size:14px; }
+  .meta { color:var(--muted); font-size:12px; display:flex; gap:14px; flex-wrap:wrap; }
+  .empty { text-align:center; color:var(--muted); padding:30px 0; }
+  .side-title { font-size:13px; font-weight:600; color:#374151; margin:0 0 10px; letter-spacing:.05em; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { display:inline-block; padding:3px 10px; border-radius:999px; background:#eff6ff; color:#1d4ed8; font-size:12px; }
+  .side-list { list-style:none; padding:0; margin:0; font-size:14px; }
+  .side-list li { padding:5px 0; }
+  .pager { display:flex; gap:8px; align-items:center; justify-content:center; margin-top:16px; font-size:13px; }
+  .pager button { padding:5px 12px; border:1px solid var(--border); background:#fff; border-radius:7px; cursor:pointer; }
+  .pager button:disabled { opacity:.45; cursor:not-allowed; }
+  .article-title { font-size:26px; margin:0 0 8px; }
+  .article-body { font-size:15px; color:#374151; margin-top:18px; }
+  .article-body img { max-width:100%; }
+  .comment { padding:12px 0; border-bottom:1px dashed var(--border); font-size:14px; }
+  .comment:last-child { border-bottom:0; }
+  .comment-form textarea { width:100%; min-height:90px; border:1px solid var(--border); border-radius:8px; padding:10px; font-family:inherit; font-size:14px; }
+  .btn { display:inline-block; padding:8px 16px; background:var(--primary); color:#fff; border:0; border-radius:8px; cursor:pointer; font-size:14px; }
+  .btn:hover { text-decoration:none; opacity:.92; }
+  .system-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:16px; }
+  .system-card { border:1px solid var(--border); border-radius:12px; padding:18px; background:#fff; }
+  .system-card h3 { margin:0 0 6px; font-size:17px; }
+  .system-card p { color:var(--muted); font-size:13px; min-height:38px; margin:0 0 10px; }
+  .footer { max-width:1080px; margin:10px auto 30px; padding:0 20px; color:var(--muted); font-size:12px; text-align:center; }
+  .msg-inline { color:var(--muted); font-size:13px; }
+  @media(max-width:800px){ .wrap { grid-template-columns:1fr; } .search { display:none; } }
+</style>
+</head>
+<body>
+<div class="top"><div class="top-inner">
+  <a class="brand" href="/">zheng CMS<small>.NET 10 公开站点</small></a>
+  <div class="nav" id="nav">
+    <a href="/" data-nav="home">首页</a>
+    <a href="/blog" data-nav="blog">博客</a>
+    <a href="/news" data-nav="news">资讯</a>
+    <a href="/qa" data-nav="qa">问答</a>
+    <a href="/topic/list" data-nav="topic">专题</a>
+  </div>
+  <form class="search" id="searchForm">
+    <input id="searchInput" placeholder="搜索文章标题...">
+    <button type="submit">搜索</button>
+  </form>
+</div></div>
+<div class="wrap" id="app"><div class="card">加载中...</div></div>
+<div class="footer">zheng · .NET 10 移植版 · 数据通过 CMS JSON 接口加载</div>
+<script>
+function esc(v){ return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function fmtTime(ms){ if(!ms) return ''; try { return new Date(Number(ms)).toLocaleString('zh-CN',{hour12:false}); } catch(e){ return ''; } }
+function qs(){ return new URLSearchParams(location.search); }
+function pageNo(){ const p = Number(qs().get('page')||'1'); return p>0?p:1; }
+async function api(url){
+  const res = await fetch(url, { headers:{ 'Accept':'application/json', 'X-Requested-With':'XMLHttpRequest' } });
+  if(!res.ok) throw new Error('请求失败：HTTP ' + res.status);
+  return res.json();
+}
+function setActive(key){
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('active', a.dataset.nav === key));
+}
+function layout(html, opts = {}){
+  const app = document.getElementById('app');
+  app.className = 'wrap' + (opts.single ? ' single' : '');
+  app.innerHTML = html;
+  document.title = (opts.title ? opts.title + ' - ' : '') + 'zheng CMS';
+  setActive(opts.nav || '');
+}
+function articleUrl(sys, id){
+  if(sys === 'news') return '/news/article/' + id;
+  if(sys === 'qa') return '/qa/question/' + id;
+  return '/blog/details/' + id;
+}
+function postHtml(a, sys){
+  const url = sys ? articleUrl(sys, a.articleId) : (a._url || '#');
+  return `<div class="post">
+    <h2><a href="${url}">${esc(a.title)}</a></h2>
+    ${a.description ? `<p>${esc(a.description)}</p>` : ''}
+    <div class="meta"><span>作者：${esc(a.author || '-')}</span><span>${fmtTime(a.ctime)}</span><span>阅读：${esc(a.readnumber ?? 0)}</span></div>
+  </div>`;
+}
+function pager(total, page, rows){
+  const pages = Math.max(1, Math.ceil((total || 0) / (rows || 10)));
+  if(pages <= 1) return '';
+  const base = new URLSearchParams(location.search); base.set('page', page - 1);
+  const base2 = new URLSearchParams(location.search); base2.set('page', page + 1);
+  return `<div class="pager">
+    <button ${page<=1?'disabled':''} onclick="location.search='?page=${page-1}'">上一页</button>
+    <span>第 ${page} / ${pages} 页（共 ${total} 条）</span>
+    <button ${page>=pages?'disabled':''} onclick="location.search='?page=${page+1}'">下一页</button>
+  </div>`;
+}
+function sidebar(sys, categories, tags){
+  const cats = (categories || []).map(c => `<li><a href="/${sys}/category/${encodeURIComponent(c.alias||'')}">${esc(c.name)}</a></li>`).join('') || '<li class="msg-inline">暂无类目</li>';
+  const tgs = (tags || []).map(t => `<a class="chip" href="/${sys}/tag/${encodeURIComponent(t.alias||'')}">${esc(t.name)}</a>`).join('') || '<span class="msg-inline">暂无标签</span>';
+  return `<div><div class="card"><div class="side-title">类目</div><ul class="side-list">${cats}</ul></div>
+    <div class="card"><div class="side-title">标签</div><div class="chips">${tgs}</div></div></div>`;
+}
+function sysLabel(sys){ return sys === 'blog' ? '博客' : (sys === 'news' ? '资讯' : '问答'); }
+
+async function renderHome(){
+  const data = await api('/?format=json');
+  const cards = (data.systems || []).map(s => {
+    const url = ['blog','news','qa'].includes(s.code) ? '/' + s.code : '/blog';
+    const cats = (data.categories || []).filter(c => c.systemId === s.systemId).map(c =>
+      `<a class="chip" href="/${s.code}/category/${encodeURIComponent(c.alias||'')}">${esc(c.name)}</a>`).join(' ');
+    return `<div class="system-card"><h3><a href="${url}">${esc(s.name)}</a></h3>
+      <p>${esc(s.description || '')}</p><div class="chips">${cats || '<span class="msg-inline">暂无类目</span>'}</div>
+      <div style="margin-top:12px"><a class="btn" href="${url}">进入${esc(s.name)}</a></div></div>`;
+  }).join('');
+  layout(`<div><div class="card"><h1 class="page-title">zheng 内容站点</h1>
+      <div class="sub">博客 / 资讯 / 问答 三套内容系统，数据来自 .NET 10 CMS 模块</div>
+      <div class="system-grid">${cards || '<div class="empty">暂无系统</div>'}</div></div>
+      <div class="card"><div class="side-title">全部标签</div><div class="chips">${(data.tags||[]).map(t => {
+        const sys = (data.systems||[]).find(s => s.systemId === t.systemId);
+        return `<a class="chip" href="/${sys?sys.code:'blog'}/tag/${encodeURIComponent(t.alias||'')}">${esc(t.name)}</a>`;
+      }).join('') || '<span class="msg-inline">暂无标签</span>'}</div></div></div>`,
+    { title:'首页', nav:'home' });
+}
+
+async function renderSystemList(sys, mode, alias){
+  const p = pageNo();
+  let url = `/${sys}?format=json&page=${p}`;
+  if(mode === 'category') url = `/${sys}/category/${encodeURIComponent(alias)}?format=json&page=${p}`;
+  if(mode === 'tag') url = `/${sys}/tag/${encodeURIComponent(alias)}?format=json&page=${p}`;
+  const data = await api(url);
+  let categories = data.categories || [], tags = data.tags || [], heading = sysLabel(sys);
+  if(mode !== 'list'){
+    try { const base = await api(`/${sys}?format=json`); categories = base.categories || []; tags = base.tags || []; } catch(e){}
+    if(mode === 'category') heading += ' · 类目：' + (data.category ? data.category.name : alias);
+    if(mode === 'tag') heading += ' · 标签：' + (data.tag ? data.tag.name : alias);
+  }
+  const posts = (data.articles || []).map(a => postHtml(a, sys)).join('') || '<div class="empty">暂无内容</div>';
+  layout(`<div><div class="card"><h1 class="page-title">${esc(heading)}</h1>
+      <div class="sub">${data.system ? esc(data.system.description || '') : ''}</div>
+      ${posts}${pager(data.total, p, data.rows || 10)}</div></div>${sidebar(sys, categories, tags)}`,
+    { title: heading, nav: sys });
+}
+
+async function renderDetail(sys, id){
+  const [data, base] = await Promise.all([
+    api(location.pathname + '?format=json'),
+    api(`/${sys}?format=json`).catch(() => ({ categories: [], tags: [] }))
+  ]);
+  if(!data.article){ layout('<div class="card"><div class="empty">文章不存在</div></div>', { title:'文章不存在', nav:sys }); return; }
+  const a = data.article;
+  const comments = (data.comments || []).map(c => `<div class="comment">
+      <div class="meta" style="margin-bottom:4px"><span>用户 #${esc(c.userId)}</span><span>${fmtTime(c.ctime)}</span></div>
+      <div>${esc(c.content)}</div></div>`).join('') || '<div class="msg-inline">暂无评论</div>';
+  const commentUrl = sys === 'qa' ? `/qa/answer/${id}` : `/${sys}/comment/${id}`;
+  const label = sys === 'qa' ? '回答问题' : '发表评论';
+  layout(`<div><div class="card">
+      <h1 class="article-title">${esc(a.title)}</h1>
+      <div class="meta"><span>作者：${esc(a.author || '-')}</span><span>${fmtTime(a.ctime)}</span><span>阅读：${esc(a.readnumber ?? 0)}</span>${a.fromurl ? `<span>来源：${esc(a.fromurl)}</span>` : ''}</div>
+      <div class="article-body">${a.content || ''}</div>
+    </div>
+    <div class="card"><h3 style="margin:0 0 8px;font-size:16px">${sys === 'qa' ? '回答' : '评论'}（${(data.comments||[]).length}）</h3>
+      ${comments}
+      <form class="comment-form" id="commentForm" style="margin-top:14px">
+        <textarea name="content" placeholder="写下你的${sys === 'qa' ? '回答' : '评论'}..." required></textarea>
+        <div style="margin-top:10px"><button class="btn" type="submit">${label}</button> <span class="msg-inline" id="commentMsg"></span></div>
+      </form></div>
+    </div>${sidebar(sys, base.categories, base.tags)}`,
+    { title: a.title, nav: sys });
+  const form = document.getElementById('commentForm');
+  form.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const msg = document.getElementById('commentMsg');
+    msg.textContent = '提交中...';
+    try {
+      const body = new URLSearchParams(); body.set('content', form.content.value);
+      const res = await fetch(commentUrl, { method:'POST', headers:{'X-Requested-With':'XMLHttpRequest'}, body });
+      const r = await res.json();
+      if(r.code === 1){ msg.textContent = '提交成功，正在刷新...'; setTimeout(() => location.reload(), 400); }
+      else { msg.textContent = r.message || '提交失败'; }
+    } catch(e){ msg.textContent = e.message; }
+  });
+}
+
+async function renderSearch(keyword){
+  const p = pageNo();
+  const [data, home] = await Promise.all([
+    api(`/search/${encodeURIComponent(keyword)}?format=json&page=${p}`),
+    api('/?format=json').catch(() => ({ systems: [] }))
+  ]);
+  const sysMap = {};
+  (home.systems || []).forEach(s => sysMap[s.systemId] = s.code);
+  const posts = (data.articles || []).map(a => {
+    const sys = sysMap[a.systemId];
+    return postHtml({ ...a, _url: sys ? articleUrl(sys, a.articleId) : '#' }, null);
+  }).join('') || '<div class="empty">没有找到相关文章</div>';
+  layout(`<div><div class="card"><h1 class="page-title">搜索：${esc(keyword)}</h1>
+      <div class="sub">共 ${data.total ?? 0} 条结果</div>${posts}${pager(data.total, p, data.rows || 10)}</div></div>`,
+    { title:'搜索 ' + keyword });
+}
+
+async function renderPage(alias){
+  const data = await api(location.pathname + '?format=json');
+  const pg = data.page;
+  layout(`<div class="card">${pg ? `<h1 class="page-title">${esc(pg.title)}</h1>
+      <div class="sub">${esc(pg.description || '')}</div><div class="article-body">${pg.content || ''}</div>`
+      : '<div class="empty">页面不存在</div>'}</div>`, { title: pg ? pg.title : '页面不存在', single:true });
+}
+
+async function renderTopics(){
+  const p = pageNo();
+  const data = await api(`/topic/list?format=json&page=${p}`);
+  const items = (data.topics || []).map(t => `<div class="post">
+      <h2><a href="/topic/${t.topicId}">${esc(t.title)}</a></h2>
+      <p>${esc(t.description || '')}</p>
+      <div class="meta"><span>${fmtTime(t.ctime)}</span></div></div>`).join('') || '<div class="empty">暂无专题</div>';
+  layout(`<div class="card"><h1 class="page-title">专题</h1><div class="sub">共 ${data.total ?? 0} 个专题</div>${items}${pager(data.total, p, data.rows || 10)}</div>`,
+    { title:'专题', nav:'topic', single:true });
+}
+
+async function renderTopic(id){
+  const data = await api(location.pathname + '?format=json');
+  const t = data.topic;
+  layout(`<div class="card">${t ? `<h1 class="page-title">${esc(t.title)}</h1>
+      <div class="sub">${fmtTime(t.ctime)}</div>
+      <div class="article-body">${esc(t.description || '')}</div>
+      ${t.url ? `<p style="margin-top:16px"><a class="btn" href="${esc(t.url)}" target="_blank">查看专题链接</a></p>` : ''}`
+      : '<div class="empty">专题不存在</div>'}</div>`, { title: t ? t.title : '专题不存在', nav:'topic', single:true });
+}
+
+async function route(){
+  const app = document.getElementById('app');
+  const path = location.pathname.replace(/\/+$/, '') || '/';
+  try {
+    if(path === '/') return renderHome();
+    if(path === '/topic/list') return renderTopics();
+    let m = path.match(/^\/topic\/(\d+)$/);
+    if(m) return renderTopic(m[1]);
+    m = path.match(/^\/page\/(.+)$/);
+    if(m) return renderPage(decodeURIComponent(m[1]));
+    m = path.match(/^\/search\/(.+)$/);
+    if(m) return renderSearch(decodeURIComponent(m[1]));
+    m = path.match(/^\/(blog|news|qa)(?:\/(category|tag)\/([^/]+))?$/);
+    if(m){
+      const sys = m[1];
+      if(m[2]) return renderSystemList(sys, m[2], decodeURIComponent(m[3]));
+      return renderSystemList(sys, 'list');
+    }
+    m = path.match(/^\/(blog|news|qa)\/(details|article|question)\/(\d+)$/);
+    if(m) return renderDetail(m[1], m[3]);
+    layout('<div class="card"><div class="empty">页面不存在</div></div>', { title:'页面不存在', single:true });
+  } catch (e) {
+    app.className = 'wrap single';
+    app.innerHTML = `<div class="card"><div class="empty">加载失败：${esc(e.message)}</div></div>`;
+  }
+}
+document.getElementById('searchForm').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const kw = document.getElementById('searchInput').value.trim();
+  if(kw) location.href = '/search/' + encodeURIComponent(kw);
+});
+route();
+</script>
+</body>
+</html>

@@ -15,7 +15,7 @@
 | `src/Zheng.Pay` | Pay 模块：9 张支付表实体与服务、支付宝电脑/手机网站支付与异步通知验签 |
 | `src/Zheng.Oss` | OSS 模块：阿里云 OSS 直传 Policy、回调、演示接口 |
 | `src/Zheng.Platform` | Api / Message / Wechat / Demo 模块（SignalR 消息推送、测试接口、演示接口） |
-| `src/Zheng.Web` | ASP.NET Core 10 宿主：Cookie 认证、权限过滤、操作日志、内置管理后台、SignalR、数据库初始化 |
+| `src/Zheng.Web` | ASP.NET Core 10 宿主：Cookie 认证、权限过滤、操作日志、内置管理后台与公开站点 SPA、SignalR、数据库初始化 |
 | `tests/Zheng.Tests` | xUnit 自动化测试：工具类、认证、权限计算/排除、权限树、用户权限隔离、会话存储等 17 个用例 |
 | `sql/zheng.sql` | 适配 MySQL 8.4 的建表 + 初始化脚本（36 张表） |
 | `sql/seed-data.sql` | 供 SQLite 首次启动自动导入的 291 条种子数据（显式列名） |
@@ -31,8 +31,9 @@ dotnet run --urls http://127.0.0.1:5005
 
 - 首次启动自动创建 `src/Zheng.Web/zheng.db` 并导入原项目种子数据。
 - 管理后台：<http://127.0.0.1:5005/sso/login>（种子帐号 `admin` / `123456`）。
+- 公开站点（浏览器访问）：<http://127.0.0.1:5005/>（首页）、`/blog`、`/news`、`/qa`、`/topic/list` 等。
+- API 接口（`Accept: application/json` 或 `?format=json`）：`/`、`/blog`、`/news`、`/qa`、`/test` 等返回 JSON。
 - 健康检查：<http://127.0.0.1:5005/health>。
-- 公开接口：`/`、`/blog`、`/news`、`/qa`、`/test` 等。
 
 ## 使用 MySQL 运行
 

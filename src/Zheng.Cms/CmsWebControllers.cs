@@ -25,6 +25,22 @@ public abstract class CmsWebBaseController : ControllerBase
         CommentService = commentService;
     }
 
+    /// <summary>浏览器页面请求（Accept 包含 text/html）返回公开站点 SPA；API 请求返回 JSON</summary>
+    protected bool WantsHtml()
+    {
+        if (Request.Query.TryGetValue("format", out var format) &&
+            string.Equals(format.ToString(), "json", StringComparison.OrdinalIgnoreCase))
+            return false;
+        var accept = Request.Headers.Accept.ToString();
+        return accept.IndexOf("text/html", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    protected async Task<IActionResult> PageOrJsonAsync(Func<Task<object>> dataFactory)
+    {
+        if (WantsHtml()) return PublicUi.Page(HttpContext);
+        return Ok(await dataFactory());
+    }
+
     protected async Task<object> HomeDataAsync(int page, string sort, string order)
     {
         if (page < 1) page = 1;
@@ -114,7 +130,7 @@ public class CmsIndexController : CmsWebBaseController
 
     [HttpGet("/")]
     [ApiOperation("网站首页")]
-    public Task<object> Index() => HomeDataAsync(1, "orders", "asc");
+    public Task<IActionResult> Index() => PageOrJsonAsync(() => HomeDataAsync(1, "orders", "asc"));
 }
 
 public class BlogController : CmsWebBaseController
@@ -126,20 +142,20 @@ public class BlogController : CmsWebBaseController
         : base(articleService, categoryService, tagService, systemService, commentService) { }
 
     [HttpGet("/blog")]
-    public Task<object> Index(int page = 1, string sort = "orders", string order = "desc")
-        => IndexDataAsync(Code, page, sort, order);
+    public Task<IActionResult> Index(int page = 1, string sort = "orders", string order = "desc")
+        => PageOrJsonAsync(() => IndexDataAsync(Code, page, sort, order));
 
     [HttpGet("/blog/category/{alias}")]
-    public Task<object> Category(string alias, int page = 1)
-        => CategoryDataAsync(Code, alias, page);
+    public Task<IActionResult> Category(string alias, int page = 1)
+        => PageOrJsonAsync(() => CategoryDataAsync(Code, alias, page));
 
     [HttpGet("/blog/tag/{alias}")]
-    public Task<object> Tag(string alias, int page = 1)
-        => TagDataAsync(Code, alias, page);
+    public Task<IActionResult> Tag(string alias, int page = 1)
+        => PageOrJsonAsync(() => TagDataAsync(Code, alias, page));
 
     [HttpGet("/blog/details/{articleId:int}")]
-    public Task<object> Details(int articleId)
-        => ArticleDataAsync(Code, articleId);
+    public Task<IActionResult> Details(int articleId)
+        => PageOrJsonAsync(() => ArticleDataAsync(Code, articleId));
 
     [HttpPost("/blog/comment/{articleId:int}")]
     public Task<object> Comment(int articleId, CmsComment cmsComment)
@@ -155,20 +171,20 @@ public class NewsController : CmsWebBaseController
         : base(articleService, categoryService, tagService, systemService, commentService) { }
 
     [HttpGet("/news")]
-    public Task<object> Index(int page = 1, string sort = "orders", string order = "desc")
-        => IndexDataAsync(Code, page, sort, order);
+    public Task<IActionResult> Index(int page = 1, string sort = "orders", string order = "desc")
+        => PageOrJsonAsync(() => IndexDataAsync(Code, page, sort, order));
 
     [HttpGet("/news/category/{alias}")]
-    public Task<object> Category(string alias, int page = 1)
-        => CategoryDataAsync(Code, alias, page);
+    public Task<IActionResult> Category(string alias, int page = 1)
+        => PageOrJsonAsync(() => CategoryDataAsync(Code, alias, page));
 
     [HttpGet("/news/tag/{alias}")]
-    public Task<object> Tag(string alias, int page = 1)
-        => TagDataAsync(Code, alias, page);
+    public Task<IActionResult> Tag(string alias, int page = 1)
+        => PageOrJsonAsync(() => TagDataAsync(Code, alias, page));
 
     [HttpGet("/news/article/{articleId:int}")]
-    public Task<object> Article(int articleId)
-        => ArticleDataAsync(Code, articleId);
+    public Task<IActionResult> Article(int articleId)
+        => PageOrJsonAsync(() => ArticleDataAsync(Code, articleId));
 
     [HttpPost("/news/comment/{articleId:int}")]
     public Task<object> Comment(int articleId, CmsComment cmsComment)
@@ -184,20 +200,20 @@ public class QaController : CmsWebBaseController
         : base(articleService, categoryService, tagService, systemService, commentService) { }
 
     [HttpGet("/qa")]
-    public Task<object> Index(int page = 1, string sort = "orders", string order = "desc")
-        => IndexDataAsync(Code, page, sort, order);
+    public Task<IActionResult> Index(int page = 1, string sort = "orders", string order = "desc")
+        => PageOrJsonAsync(() => IndexDataAsync(Code, page, sort, order));
 
     [HttpGet("/qa/category/{alias}")]
-    public Task<object> Category(string alias, int page = 1)
-        => CategoryDataAsync(Code, alias, page);
+    public Task<IActionResult> Category(string alias, int page = 1)
+        => PageOrJsonAsync(() => CategoryDataAsync(Code, alias, page));
 
     [HttpGet("/qa/tag/{alias}")]
-    public Task<object> Tag(string alias, int page = 1)
-        => TagDataAsync(Code, alias, page);
+    public Task<IActionResult> Tag(string alias, int page = 1)
+        => PageOrJsonAsync(() => TagDataAsync(Code, alias, page));
 
     [HttpGet("/qa/question/{articleId:int}")]
-    public Task<object> Question(int articleId)
-        => ArticleDataAsync(Code, articleId);
+    public Task<IActionResult> Question(int articleId)
+        => PageOrJsonAsync(() => ArticleDataAsync(Code, articleId));
 
     [HttpPost("/qa/answer/{articleId:int}")]
     public Task<object> Answer(int articleId, CmsComment cmsComment)
@@ -217,11 +233,12 @@ public class CmsPageWebController : CmsWebBaseController
     }
 
     [HttpGet("/page/{alias}")]
-    public async Task<object> Index(string alias)
-    {
-        var page = await _pageService.SelectFirstAsync(p => p.Alias == alias);
-        return new { page };
-    }
+    public Task<IActionResult> Index(string alias)
+        => PageOrJsonAsync(async () =>
+        {
+            var page = await _pageService.SelectFirstAsync(p => p.Alias == alias);
+            return new { page };
+        });
 }
 
 public class CmsSearchWebController : CmsWebBaseController
@@ -231,15 +248,16 @@ public class CmsSearchWebController : CmsWebBaseController
         : base(articleService, categoryService, tagService, systemService, commentService) { }
 
     [HttpGet("/search/{keyword}")]
-    public async Task<object> Index(string keyword, int page = 1, string sort = "orders", string order = "desc")
-    {
-        if (page < 1) page = 1;
-        var offset = (page - 1) * 10;
-        var articles = await ArticleService.SelectByOffsetAsync(offset, 10,
-            a => a.Status == 1 && a.Title.Contains(keyword), sort, order);
-        var total = await ArticleService.CountAsync(a => a.Status == 1 && a.Title.Contains(keyword));
-        return new { keyword, articles, total, page, rows = 10 };
-    }
+    public Task<IActionResult> Index(string keyword, int page = 1, string sort = "orders", string order = "desc")
+        => PageOrJsonAsync(async () =>
+        {
+            if (page < 1) page = 1;
+            var offset = (page - 1) * 10;
+            var articles = await ArticleService.SelectByOffsetAsync(offset, 10,
+                a => a.Status == 1 && a.Title.Contains(keyword), sort, order);
+            var total = await ArticleService.CountAsync(a => a.Status == 1 && a.Title.Contains(keyword));
+            return new { keyword, articles, total, page, rows = 10 };
+        });
 }
 
 public class CmsTopicWebController : CmsWebBaseController
@@ -255,19 +273,21 @@ public class CmsTopicWebController : CmsWebBaseController
     }
 
     [HttpGet("/topic/list")]
-    public async Task<object> List(int page = 1)
-    {
-        if (page < 1) page = 1;
-        var offset = (page - 1) * 10;
-        var topics = await _topicService.SelectByOffsetAsync(offset, 10);
-        var total = await _topicService.CountAsync();
-        return new { topics, total, page, rows = 10 };
-    }
+    public Task<IActionResult> List(int page = 1)
+        => PageOrJsonAsync(async () =>
+        {
+            if (page < 1) page = 1;
+            var offset = (page - 1) * 10;
+            var topics = await _topicService.SelectByOffsetAsync(offset, 10);
+            var total = await _topicService.CountAsync();
+            return new { topics, total, page, rows = 10 };
+        });
 
     [HttpGet("/topic/{topicId:int}")]
-    public async Task<object> Index(int topicId)
-    {
-        var topic = await _topicService.SelectByPrimaryKeyAsync(topicId);
-        return new { topic };
-    }
+    public Task<IActionResult> Index(int topicId)
+        => PageOrJsonAsync(async () =>
+        {
+            var topic = await _topicService.SelectByPrimaryKeyAsync(topicId);
+            return new { topic };
+        });
 }

@@ -39,3 +39,26 @@ public static class AdminUi
         return new ContentResult { Content = html, ContentType = "text/html; charset=utf-8" };
     }
 }
+
+/// <summary>
+/// CMS 公开站点页面渲染器：浏览器（Accept 包含 text/html）访问前台路径时返回 site.html，
+/// 由 SPA 消费同一路径的 CMS JSON 接口；API 客户端仍获得 JSON。
+/// </summary>
+public static class PublicUi
+{
+    private static string _cachedHtml;
+
+    public static ContentResult Page(HttpContext context)
+    {
+        if (_cachedHtml != null)
+            return new ContentResult { Content = _cachedHtml, ContentType = "text/html; charset=utf-8" };
+
+        var env = context.RequestServices.GetRequiredService<IWebHostEnvironment>();
+        var path = Path.Combine(env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot"), "site.html");
+        var html = File.Exists(path)
+            ? File.ReadAllText(path)
+            : "<!doctype html><meta charset=\"utf-8\"><h1>zheng CMS</h1><p>site.html not found</p>";
+        _cachedHtml = html;
+        return new ContentResult { Content = html, ContentType = "text/html; charset=utf-8" };
+    }
+}
