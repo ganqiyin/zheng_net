@@ -305,8 +305,8 @@ title=.NET10+迁移测试文章&author=zheng&description=dotnet10+port&status=1&
 | --- | --- | --- | --- |
 | API | GET | `/test` | 纯文本 `hello,world!`（`ApiService.Hello("world")`） |
 | Message | GET | `/index` | 纯文本 `index` |
-| Message | POST | `/message/publish` | JSON 请求体 `PublishDto`：`type`=`broadcast`/`topics`/`clients`、`namespace`、`accessKey`、`topics`、`clients`、`payload`；返回 `{code:1,message:"success",data:null}`，非法请求返回 `{code:-1,message:"error",data:"publish error"}` |
-| Message | WebSocket | `/message-hub` | SignalR Hub：客户端方法 `Register(clientId)`、`SubscribeTopics(topics)`；服务端推送事件 `message(payload, namespace)` |
+| Message | POST | `/message/publish` | JSON 请求体 `PublishDto`：`type`=`broadcast`/`topics`/`clients`、`namespace`、`accessKey`、`topics`、`clients`、`payload`（也可用请求头 `X-AccessKey`）；鉴权失败返回 `{code:401,message:"unauthorized",data:"invalid accessKey"}`；成功返回 `{code:1,message:"success",data:null}`，非法请求返回 `{code:-1,message:"error",data:"publish error"}` |
+| Message | WebSocket | `/message-hub?accessKey=1` | SignalR Hub：连接需携带 `accessKey` 查询参数（或 `X-AccessKey` 头），启用鉴权时密钥错误会中断连接；客户端方法 `Register(clientId)`、`SubscribeTopics(topics)`；服务端推送事件 `message(payload, namespace)` |
 | Wechat | - | - | 仅保留 `WechatAppService` 骨架，无对外路由 |
 | Demo | GET | `/jsp` | 演示 HTML |
 | Demo | GET | `/thymeleaf` | `{ host, users: [{id,age,name}] }` |
@@ -318,9 +318,32 @@ title=.NET10+迁移测试文章&author=zheng&description=dotnet10+port&status=1&
 POST /message/publish
 Content-Type: application/json
 
-{ "type": "broadcast", "namespace": "/", "payload": { "msg": "hello" } }
+{ "type": "broadcast", "namespace": "/", "accessKey": "1", "payload": { "msg": "hello" } }
 ```
 
 ```json
 { "code": 1, "message": "success", "data": null }
+```
+
+鉴权失败响应（`Zheng:Message:AccessKey` 非空且请求未携带或携带错误密钥）：
+
+```json
+{ "code": 401, "message": "unauthorized", "data": "invalid accessKey" }
+```
+
+.NET SDK 用法（`Zheng.Message.Sdk` 项目）：
+
+```csharp
+// HTTP 推送客户端：自动附带 accessKey
+var helper = new MessageHelper("http://127.0.0.1:5005", "1");
+await helper.BroadcastAsync(new { msg = "hello" }, "/sys");
+await helper.PublishToTopicsAsync(new[] { "news" }, new { msg = "topic" }, "/sys");
+await helper.PublishToClientsAsync(new[] { "client-1" }, new { msg = "direct" }, "/sys");
+
+// SignalR 客户端：连接 /message-hub 并接收 message(payload, namespace)
+await using var client = new MessageClient("http://127.0.0.1:5005/message-hub", "1");
+client.MessageReceived += (payload, ns) => Console.WriteLine($"[{ns}] {payload}");
+await client.StartAsync();
+await client.RegisterAsync("client-1");
+await client.SubscribeTopicsAsync(new[] { "news" });
 ```

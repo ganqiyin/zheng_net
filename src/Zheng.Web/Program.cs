@@ -13,6 +13,7 @@ using Zheng.Platform.Api;
 using Zheng.Platform.Demo;
 using Zheng.Platform.Message;
 using Zheng.Platform.Wechat;
+using Zheng.Message.Sdk;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -109,7 +110,9 @@ builder.Services.AddScoped<AliyunOssService>();
 builder.Services.AddSingleton<ApiService>();
 builder.Services.AddSingleton<DemoService>();
 builder.Services.AddSingleton<WechatAppService>();
-builder.Services.AddSingleton<MessageHelper>();
+builder.Services.Configure<MessageOptions>(builder.Configuration.GetSection("Zheng:Message"));
+var messageOptions = builder.Configuration.GetSection("Zheng:Message").Get<MessageOptions>() ?? new MessageOptions();
+builder.Services.AddSingleton(new MessageHelper(messageOptions.ServerUrl, messageOptions.AccessKey));
 
 // Cookie 认证 + 在线会话/强制退出校验（对应 Shiro Session + UpmsSessionForceLogoutFilter）
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)

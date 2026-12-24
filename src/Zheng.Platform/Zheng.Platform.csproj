@@ -12,6 +12,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Zheng.Common\Zheng.Common.csproj" />
     <ProjectReference Include="..\Zheng.Data\Zheng.Data.csproj" />
+    <ProjectReference Include="..\Zheng.Message.Sdk\Zheng.Message.Sdk.csproj" />
   </ItemGroup>
 
 </Project>

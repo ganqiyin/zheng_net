@@ -2,7 +2,9 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.Options;
 using Zheng.Common;
+using Zheng.Message.Sdk;
 
 namespace Zheng.Platform.Api
 {
@@ -36,30 +38,33 @@ namespace Zheng.Platform.Api
 
 namespace Zheng.Platform.Message
 {
-    public static class MessageConstants
-    {
-        public const string PUBLISH_TYPE_BROADCAST = "broadcast";
-        public const string PUBLISH_TYPE_TOPICS = "topics";
-        public const string PUBLISH_TYPE_CLIENTS = "clients";
-    }
-
-    public class PublishDto
-    {
-        public string Type { get; set; }
-        public string Namespace { get; set; }
-        public string AccessKey { get; set; }
-        public string[] Topics { get; set; }
-        public string[] Clients { get; set; }
-        public object Payload { get; set; }
-    }
-
     /// <summary>
     /// SignalR Hub，替代原 netty-socketio 服务端（ZhengMessageServer，原 SocketIO 端口 8882）。
-    /// 客户端可调用 Register(clientId)/SubscribeTopics(topics) 建立点对点与主题订阅关系。
+    /// 客户端在连接 URL 上携带 accessKey（?accessKey=1）鉴权，可调用
+    /// Register(clientId)/SubscribeTopics(topics) 建立点对点与主题订阅关系。
     /// </summary>
     public class MessageHub : Hub
     {
         private static readonly ConcurrentDictionary<string, string> ClientMap = new();
+        private readonly MessageOptions _options;
+
+        public MessageHub(IOptions<MessageOptions> options)
+        {
+            _options = options?.Value ?? new MessageOptions();
+        }
+
+        public override async Task OnConnectedAsync()
+        {
+            var http = Context.GetHttpContext();
+            var accessKey = http?.Request.Query["accessKey"].FirstOrDefault()
+                            ?? http?.Request.Headers["X-AccessKey"].FirstOrDefault();
+            if (!MessageAuth.IsValid(_options, accessKey))
+            {
+                Context.Abort();
+                return;
+            }
+            await base.OnConnectedAsync();
+        }
 
         public async Task Register(string clientId)
         {
@@ -135,40 +140,23 @@ namespace Zheng.Platform.Message
     public class MessagePublishController : ControllerBase
     {
         private readonly IHubContext<MessageHub> _hubContext;
-        public MessagePublishController(IHubContext<MessageHub> hubContext) => _hubContext = hubContext;
+        private readonly MessageOptions _options;
+
+        public MessagePublishController(IHubContext<MessageHub> hubContext, IOptions<MessageOptions> options)
+        {
+            _hubContext = hubContext;
+            _options = options?.Value ?? new MessageOptions();
+        }
 
         [HttpPost("/message/publish")]
         public async Task<BaseResult> Publish([FromBody] PublishDto publishDto)
-            => await MessageBroadcaster.PublishAsync(_hubContext, publishDto);
-    }
-
-    /// <summary>对应 zheng-message-sdk 的 MessageHelper（HTTP 推送客户端）</summary>
-    public class MessageHelper
-    {
-        private static readonly HttpClient HttpClient = new();
-
-        public async Task<BaseResult> PublishAsync(string url, PublishDto publishDto)
         {
-            try
-            {
-                var json = JsonSerializer.Serialize(publishDto, new JsonSerializerOptions
-                {
-                    PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-                });
-                using var content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
-                using var response = await HttpClient.PostAsync(url, content);
-                if (!response.IsSuccessStatusCode) return new BaseResult(-1, "error", "publish error");
-                var text = await response.Content.ReadAsStringAsync();
-                var result = JsonSerializer.Deserialize<BaseResult>(text, new JsonSerializerOptions
-                {
-                    PropertyNameCaseInsensitive = true
-                });
-                return result ?? new BaseResult(-1, "error", "publish error");
-            }
-            catch
-            {
-                return new BaseResult(-1, "error", "publish error");
-            }
+            var accessKey = publishDto?.AccessKey;
+            if (string.IsNullOrEmpty(accessKey))
+                accessKey = Request.Headers["X-AccessKey"].FirstOrDefault();
+            if (!MessageAuth.IsValid(_options, accessKey))
+                return new BaseResult(401, "unauthorized", "invalid accessKey");
+            return await MessageBroadcaster.PublishAsync(_hubContext, publishDto);
         }
     }
 }

@@ -24,6 +24,7 @@
     <ProjectReference Include="..\..\src\Zheng.Common\Zheng.Common.csproj" />
     <ProjectReference Include="..\..\src\Zheng.Data\Zheng.Data.csproj" />
     <ProjectReference Include="..\..\src\Zheng.Upms\Zheng.Upms.csproj" />
+    <ProjectReference Include="..\..\src\Zheng.Platform\Zheng.Platform.csproj" />
   </ItemGroup>
 
 </Project>
