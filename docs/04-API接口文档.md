@@ -25,7 +25,7 @@
 | --- | --- | --- | --- |
 | GET | `/sso/index` | `appid`、`backurl` | 校验 `upms_system.name=appid` 存在后 302 到 `/sso/login?backurl=...`；无效返回 400 |
 | GET | `/sso/login` | `backurl` | 已登录且存在 SSO code 时 302 回 `backurl?upms_code=...&upms_username=...`；否则返回登录 HTML |
-| POST | `/sso/login` | `username`、`password`、`rememberMe`（可选）、`backurl`（可选） | 登录并签发 Cookie，返回 `data` 为 backurl 或系统 basepath；按客户端 IP 固定窗口限流（默认每分钟 10 次），超限返回 HTTP 429 与 `{"code":429,"message":"too many login attempts","data":"login rate limit: 10 per 60s"}` |
+| POST | `/sso/login` | `username`、`password`、`rememberMe`（可选）、`backurl`（可选） | 登录并签发 Cookie，返回 `data` 为 backurl 或系统 basepath；按客户端 IP 固定窗口限流（默认每分钟 10 次；Redis 会话模式下为多实例共享的 Redis 限流），超限返回 HTTP 429 与 `{"code":429,"message":"too many login attempts","data":"login rate limit: 10 per 60s"}` |
 | POST | `/sso/code` | `code` | 校验一次性 code 是否有效 |
 | GET | `/sso/logout` | - | 注销会话并清除 Cookie，302 到 Referer 或 `/` |
 

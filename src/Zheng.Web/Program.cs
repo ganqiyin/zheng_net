@@ -61,39 +61,6 @@ builder.Services.AddSwaggerGen(options =>
     options.OperationFilter<ApiOperationSummaryFilter>();
 });
 
-var loginPermitLimit = 10;
-if (int.TryParse(builder.Configuration["Zheng:Security:LoginPermitLimit"], out var configuredLoginLimit) && configuredLoginLimit > 0)
-    loginPermitLimit = configuredLoginLimit;
-var loginWindowSeconds = 60;
-if (int.TryParse(builder.Configuration["Zheng:Security:LoginRateLimitWindowSeconds"], out var configuredLoginWindow) && configuredLoginWindow > 0)
-    loginWindowSeconds = configuredLoginWindow;
-builder.Services.AddRateLimiter(options =>
-{
-    options.RejectionStatusCode = 429;
-    options.AddPolicy("login", httpContext =>
-    {
-        var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-        return RateLimitPartition.GetFixedWindowLimiter("login:" + ip, _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = loginPermitLimit,
-            Window = TimeSpan.FromSeconds(loginWindowSeconds),
-            QueueLimit = 0,
-            AutoReplenishment = true
-        });
-    });
-    options.OnRejected = async (context, cancellationToken) =>
-    {
-        context.HttpContext.Response.StatusCode = 429;
-        context.HttpContext.Response.ContentType = "application/json; charset=utf-8";
-        await context.HttpContext.Response.WriteAsJsonAsync(new
-        {
-            code = 429,
-            message = "too many login attempts",
-            data = $"login rate limit: {loginPermitLimit} per {loginWindowSeconds}s"
-        }, cancellationToken);
-    };
-});
-
 // UPMS 模块服务
 // 会话/SSO code 存储：默认内存实现；Zheng:Upms:SessionStore=Redis 时切换 Redis（对应原 UpmsSessionDao）
 var sessionStoreMode = builder.Configuration["Zheng:Upms:SessionStore"] ?? "Memory";
@@ -126,6 +93,50 @@ builder.Services.AddScoped<UpmsUserOrganizationService>();
 builder.Services.AddScoped<UpmsRolePermissionService>();
 builder.Services.AddScoped<UpmsUserPermissionService>();
 builder.Services.AddScoped<UpmsPermissionService>();
+
+// 登录接口限流：默认按 IP 固定窗口；Redis 会话模式下使用 Redis 分布式固定窗口限流
+var loginPermitLimit = 10;
+if (int.TryParse(builder.Configuration["Zheng:Security:LoginPermitLimit"], out var configuredLoginLimit) && configuredLoginLimit > 0)
+    loginPermitLimit = configuredLoginLimit;
+var loginWindowSeconds = 60;
+if (int.TryParse(builder.Configuration["Zheng:Security:LoginRateLimitWindowSeconds"], out var configuredLoginWindow) && configuredLoginWindow > 0)
+    loginWindowSeconds = configuredLoginWindow;
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = 429;
+    options.AddPolicy("login", httpContext =>
+    {
+        var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var partitionKey = "login:" + ip;
+        if (redisMultiplexer != null)
+        {
+            return RateLimitPartition.Get(partitionKey, _ =>
+                new RedisFixedWindowRateLimiter(
+                    redisMultiplexer.GetDatabase(),
+                    keyPrefix + "ratelimit:login:" + ip,
+                    loginPermitLimit,
+                    TimeSpan.FromSeconds(loginWindowSeconds)));
+        }
+        return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = loginPermitLimit,
+            Window = TimeSpan.FromSeconds(loginWindowSeconds),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        });
+    });
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.StatusCode = 429;
+        context.HttpContext.Response.ContentType = "application/json; charset=utf-8";
+        await context.HttpContext.Response.WriteAsJsonAsync(new
+        {
+            code = 429,
+            message = "too many login attempts",
+            data = $"login rate limit: {loginPermitLimit} per {loginWindowSeconds}s"
+        }, cancellationToken);
+    };
+});
 
 // CMS 模块服务
 builder.Services.AddScoped<CmsArticleService>();
