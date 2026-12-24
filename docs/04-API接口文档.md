@@ -281,11 +281,13 @@ title=.NET10+迁移测试文章&author=zheng&description=dotnet10+port&status=1&
 
 | 方法 | 路径 | 参数 | 返回 |
 | --- | --- | --- | --- |
-| GET | `/alipay/pay/pc` | - | 已配置时返回自动提交的支付宝电脑网站支付表单 HTML；未配置返回 `{code:0,message:"failed",data:"alipay not configured"}` |
-| GET | `/alipay/pay/wap` | - | 手机网站支付（同上） |
+| GET | `/alipay/pay/pc` | `outTradeNo`、`totalAmount`、`subject`（均可选） | 已配置时返回自动提交的支付宝电脑网站支付表单 HTML；未配置返回 `{code:0,message:"failed",data:"alipay not configured"}` |
+| GET | `/alipay/pay/wap` | 同上 | 手机网站支付（同上） |
 | POST | `/alipay/notifyUrl` | 支付宝异步通知表单参数（含 `sign`、`sign_type`） | 验签成功纯文本 `success`，失败 `failed` |
+| GET | `/alipay/returnUrl` | 支付宝同步回跳 query 参数（含 `sign`、`sign_type`） | 验签成功返回支付结果 HTML，失败返回“支付结果验签失败” HTML |
+| GET | `/alipay/pay/query` | `outTradeNo`（必填） | 调用 `alipay.trade.query`（REST 表单 POST 到 `Alipay:Gateway`），成功返回 `{code:1,message:"success",data:{...响应节点}}`；未配置/参数缺失/网关失败返回 `code=0` |
 
-配置项：`Alipay:AppId`、`Alipay:RsaPrivateKey`（PKCS#8，支持带/不带 PEM 头）、`Alipay:AlipayPublicKey`、`Alipay:Gateway`、`Alipay:Charset`、`Alipay:SignType`、`Alipay:ReturnUrl`、`Alipay:NotifyUrl`。
+配置项：`Alipay:AppId`、`Alipay:RsaPrivateKey`（PKCS#8，支持带/不带 PEM 头）、`Alipay:AlipayPublicKey`、`Alipay:Gateway`、`Alipay:Charset`、`Alipay:SignType`、`Alipay:ReturnUrl`、`Alipay:NotifyUrl`。签名实现见 `AlipayService`：请求签名剔除 `sign`（保留 `sign_type`），异步通知/回跳验签剔除 `sign`、`sign_type` 与空值。
 
 ## 8. OSS 接口
 
@@ -293,6 +295,8 @@ title=.NET10+迁移测试文章&author=zheng&description=dotnet10+port&status=1&
 | --- | --- | --- | --- |
 | GET | `/aliyun/oss/policy` | `callback`（可选，JSONP 回调名） | 直传参数：`OSSAccessKeyId`、`policy`、`signature`、`dir`、`callback`、`action`；带 `callback` 时返回 `callback(json)` |
 | POST | `/aliyun/oss/callback` | 表单 `filename`、`size`、`mimeType`、`width`、`height` | `{code:1,message:"success",data:{ filename, size, mimeType, width, height }}`，`filename` 为拼接后的公网 URL |
+| POST | `/aliyun/oss/upload` | multipart `file`；可选 `dir`（默认 `yyyyMMdd`）、`objectKey` | 服务端通过 OSS REST API（PUT Object，Signature V1）中转上传文件流；成功返回 `{code:1,message:"success",data:{ url, key, size, mimeType }}`；未配置返回 `data:"aliyun oss not configured"` |
+| GET | `/aliyun/oss/download` | `key` | 服务端通过 OSS REST API（GET Object）中转下载并返回文件流；未配置/缺少 key/失败返回 JSON `{code:0,message:"failed",data:"..."}` |
 | GET | `/demo/aliyun/upload1` | - | 已配置 AccessKey 返回 `success`，否则返回未配置提示 |
 | GET | `/demo/aliyun/upload2` | - | 同上 |
 | GET | `/demo/aliyun/download1` | - | 已配置返回空字符串，否则返回未配置提示 |
