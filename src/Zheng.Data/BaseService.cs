@@ -186,17 +186,28 @@ public abstract class BaseService<TEntity> where TEntity : class
 
     private IQueryable<TEntity> ApplySort(IQueryable<TEntity> query, string sort, string order)
     {
-        if (string.IsNullOrWhiteSpace(sort)) return query;
         var meta = GetMeta();
-        var prop = meta.MappableProperties.FirstOrDefault(p =>
-            string.Equals(p.Name, sort, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals((p.GetCustomAttribute<ColumnAttribute>()?.Name ?? ""), sort, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(StringUtil.HumpToLine(p.Name), sort, StringComparison.OrdinalIgnoreCase));
-        if (prop == null) return query;
-        var desc = string.Equals(order, "desc", StringComparison.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(sort))
+        {
+            var prop = meta.MappableProperties.FirstOrDefault(p =>
+                string.Equals(p.Name, sort, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals((p.GetCustomAttribute<ColumnAttribute>()?.Name ?? ""), sort, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(StringUtil.HumpToLine(p.Name), sort, StringComparison.OrdinalIgnoreCase));
+            if (prop != null)
+            {
+                var desc = string.Equals(order, "desc", StringComparison.OrdinalIgnoreCase);
+                var lambda = BuildOrderLambda(prop);
+                return desc ? query.OrderByDescending(lambda) : query.OrderBy(lambda);
+            }
+        }
+        // 未指定排序或排序字段非法时按主键升序，保证分页结果稳定
+        return query.OrderBy(BuildOrderLambda(meta.KeyProperty));
+    }
+
+    private static Expression<Func<TEntity, object>> BuildOrderLambda(System.Reflection.PropertyInfo prop)
+    {
         var param = Expression.Parameter(typeof(TEntity), "x");
         var body = Expression.Property(param, prop);
-        var lambda = Expression.Lambda<Func<TEntity, object>>(Expression.Convert(body, typeof(object)), param);
-        return desc ? query.OrderByDescending(lambda) : query.OrderBy(lambda);
+        return Expression.Lambda<Func<TEntity, object>>(Expression.Convert(body, typeof(object)), param);
     }
 }

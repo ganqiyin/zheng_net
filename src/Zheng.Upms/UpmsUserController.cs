@@ -199,18 +199,30 @@ public static class SortHelper
 {
     public static IQueryable<T> Apply<T>(IQueryable<T> query, string sort, string order)
     {
-        if (string.IsNullOrWhiteSpace(sort)) return query;
-        var prop = typeof(T).GetProperties()
-            .FirstOrDefault(p => string.Equals(p.Name, sort, StringComparison.OrdinalIgnoreCase) ||
-                                 string.Equals(StringUtil.HumpToLine(p.Name), sort, StringComparison.OrdinalIgnoreCase) ||
-                                 string.Equals(p.Name.Replace("_", ""), sort.Replace("_", ""), StringComparison.OrdinalIgnoreCase));
-        if (prop == null) return query;
+        var props = typeof(T).GetProperties();
+        var prop = string.IsNullOrWhiteSpace(sort) ? null : props.FirstOrDefault(p =>
+            string.Equals(p.Name, sort, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(StringUtil.HumpToLine(p.Name), sort, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(p.Name.Replace("_", ""), sort.Replace("_", ""), StringComparison.OrdinalIgnoreCase));
+        if (prop != null)
+        {
+            var lambda = BuildLambda<T>(prop);
+            return string.Equals(order, "desc", StringComparison.OrdinalIgnoreCase)
+                ? query.OrderByDescending(lambda)
+                : query.OrderBy(lambda);
+        }
+        // 未指定排序或排序字段非法时按主键升序，保证分页结果稳定
+        var keyProp = props.FirstOrDefault(p => p.GetCustomAttributes(typeof(System.ComponentModel.DataAnnotations.KeyAttribute), true).Length > 0)
+            ?? props.FirstOrDefault(p => string.Equals(p.Name, "Id", StringComparison.OrdinalIgnoreCase))
+            ?? props.FirstOrDefault(p => p.Name.EndsWith("Id", StringComparison.OrdinalIgnoreCase));
+        return keyProp == null ? query : query.OrderBy(BuildLambda<T>(keyProp));
+    }
+
+    private static System.Linq.Expressions.Expression<Func<T, object>> BuildLambda<T>(System.Reflection.PropertyInfo prop)
+    {
         var param = System.Linq.Expressions.Expression.Parameter(typeof(T), "x");
         var body = System.Linq.Expressions.Expression.Property(param, prop);
-        var lambda = System.Linq.Expressions.Expression.Lambda<Func<T, object>>(
+        return System.Linq.Expressions.Expression.Lambda<Func<T, object>>(
             System.Linq.Expressions.Expression.Convert(body, typeof(object)), param);
-        return string.Equals(order, "desc", StringComparison.OrdinalIgnoreCase)
-            ? query.OrderByDescending(lambda)
-            : query.OrderBy(lambda);
     }
 }
