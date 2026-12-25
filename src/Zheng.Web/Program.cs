@@ -49,7 +49,6 @@ builder.Services.AddControllers(options =>
     });
 
 builder.Services.AddSignalR();
-builder.Services.AddSingleton<MessageHistoryStore>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
@@ -83,6 +82,7 @@ var permissionCacheSeconds = 60;
 if (int.TryParse(builder.Configuration["Zheng:Upms:PermissionCacheSeconds"], out var configuredCacheSeconds))
     permissionCacheSeconds = configuredCacheSeconds;
 builder.Services.AddSingleton(new UpmsPermissionCache(permissionCacheSeconds, redisMultiplexer, keyPrefix + "perm:"));
+builder.Services.AddSingleton(new MessageHistoryStore(redisMultiplexer, keyPrefix + "message:history"));
 builder.Services.AddScoped<UpmsApiService>();
 builder.Services.AddScoped<UpmsUserService>();
 builder.Services.AddScoped<UpmsRoleService>();

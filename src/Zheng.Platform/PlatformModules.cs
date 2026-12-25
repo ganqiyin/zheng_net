@@ -102,12 +102,36 @@ namespace Zheng.Platform.Message
         public DateTimeOffset Time { get; set; }
     }
 
-    /// <summary>进程内消息历史（环形缓冲，默认保留最近 200 条，重启后清空）</summary>
+    /// <summary>
+    /// 消息历史存储：默认进程内环形缓冲（保留最近 200 条，重启后清空）；
+    /// 提供 Redis 连接时写入 Redis 列表（LPUSH + LTRIM 0..199），实现跨实例/重启持久化，
+    /// Redis 异常时自动降级为进程内缓冲。
+    /// </summary>
     public class MessageHistoryStore
     {
         private const int MaxItems = 200;
+        private static readonly JsonSerializerOptions JsonOptions = new()
+        {
+            PropertyNameCaseInsensitive = true,
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+        };
+
         private readonly object _lock = new();
         private readonly Queue<MessageHistoryItem> _items = new();
+        private readonly StackExchange.Redis.IDatabase _redis;
+        private readonly string _redisKey;
+
+        public MessageHistoryStore() : this(null, "zheng:upms:message:history")
+        {
+        }
+
+        public MessageHistoryStore(StackExchange.Redis.IConnectionMultiplexer redis, string redisKey)
+        {
+            _redis = redis?.GetDatabase();
+            _redisKey = string.IsNullOrWhiteSpace(redisKey) ? "zheng:upms:message:history" : redisKey;
+        }
+
+        public bool Distributed => _redis != null;
 
         public void Add(PublishDto dto, object payload)
         {
@@ -121,6 +145,19 @@ namespace Zheng.Platform.Message
                 Clients = dto.Clients ?? Array.Empty<string>(),
                 Time = DateTimeOffset.UtcNow
             };
+            if (_redis != null)
+            {
+                try
+                {
+                    _redis.ListLeftPush(_redisKey, JsonSerializer.Serialize(item, JsonOptions));
+                    _redis.ListTrim(_redisKey, 0, MaxItems - 1);
+                    return;
+                }
+                catch
+                {
+                    // Redis 不可用时降级为进程内缓冲
+                }
+            }
             lock (_lock)
             {
                 _items.Enqueue(item);
@@ -132,6 +169,29 @@ namespace Zheng.Platform.Message
         {
             if (limit <= 0) limit = 20;
             if (limit > MaxItems) limit = MaxItems;
+            if (_redis != null)
+            {
+                try
+                {
+                    var values = _redis.ListRange(_redisKey, 0, MaxItems - 1);
+                    var list = new List<MessageHistoryItem>();
+                    foreach (var value in values)
+                    {
+                        if (value.IsNullOrEmpty) continue;
+                        var item = JsonSerializer.Deserialize<MessageHistoryItem>(value.ToString(), JsonOptions);
+                        if (item == null) continue;
+                        if (!string.IsNullOrWhiteSpace(ns) &&
+                            !string.Equals(item.Namespace ?? "/", ns, StringComparison.Ordinal)) continue;
+                        list.Add(item);
+                        if (list.Count >= limit) break;
+                    }
+                    return list;
+                }
+                catch
+                {
+                    // Redis 不可用时降级为进程内缓冲
+                }
+            }
             lock (_lock)
             {
                 IEnumerable<MessageHistoryItem> query = _items;

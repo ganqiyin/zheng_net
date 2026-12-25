@@ -309,8 +309,8 @@ title=.NET10+迁移测试文章&author=zheng&description=dotnet10+port&status=1&
 | --- | --- | --- | --- |
 | API | GET | `/test` | 纯文本 `hello,world!`（`ApiService.Hello("world")`） |
 | Message | GET | `/index` | 纯文本 `index` |
-| Message | POST | `/message/publish` | JSON 请求体 `PublishDto`：`type`=`broadcast`/`topics`/`clients`、`namespace`、`accessKey`、`topics`、`clients`、`payload`（也可用请求头 `X-AccessKey`）；鉴权失败返回 `{code:401,message:"unauthorized",data:"invalid accessKey"}`；成功返回 `{code:1,message:"success",data:null}`，非法请求返回 `{code:-1,message:"error",data:"publish error"}`；成功推送后写入进程内消息历史（最近 200 条） |
-| Message | GET | `/message/history` | 查询最近推送记录（最新在前）；query：`limit`（默认 20，最大 200）、`namespace`（可选过滤）、`accessKey`（或请求头 `X-AccessKey`）；成功返回 `{code:1,message:"success",data:[{type,namespace,payload,topics,clients,time}]}`，鉴权失败返回 `code:401` |
+| Message | POST | `/message/publish` | JSON 请求体 `PublishDto`：`type`=`broadcast`/`topics`/`clients`、`namespace`、`accessKey`、`topics`、`clients`、`payload`（也可用请求头 `X-AccessKey`）；鉴权失败返回 `{code:401,message:"unauthorized",data:"invalid accessKey"}`；成功返回 `{code:1,message:"success",data:null}`，非法请求返回 `{code:-1,message:"error",data:"publish error"}`；成功推送后写入消息历史（最近 200 条；内存模式进程内环形缓冲，Redis 模式写入 `{SessionKeyPrefix}message:history` 列表） |
+| Message | GET | `/message/history` | 查询最近推送记录（最新在前）；query：`limit`（默认 20，最大 200）、`namespace`（可选过滤）、`accessKey`（或请求头 `X-AccessKey`）；成功返回 `{code:1,message:"success",data:[{type,namespace,payload,topics,clients,time}]}`，鉴权失败返回 `code:401`；Redis 会话模式下读取 Redis 列表，可跨实例/重启保留最近 200 条 |
 | Message | WebSocket | `/message-hub?accessKey=1` | SignalR Hub：连接需携带 `accessKey` 查询参数（或 `X-AccessKey` 头），启用鉴权时密钥错误会中断连接；客户端方法 `Register(clientId)`、`SubscribeTopics(topics)`；服务端推送事件 `message(payload, namespace)` |
 | Wechat | - | - | 仅保留 `WechatAppService` 骨架，无对外路由 |
 | Demo | GET | `/jsp` | 演示 HTML |
