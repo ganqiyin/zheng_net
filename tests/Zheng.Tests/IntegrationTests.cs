@@ -193,6 +193,28 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
         Assert.Contains("application/json", forcedRes.Content.Headers.ContentType.ToString());
         var forced = await ReadJsonAsync(forcedRes);
         Assert.Equal("博客", forced.GetProperty("system").GetProperty("name").GetString());
+
+        // 频道首页、类目、标签与搜索页按数据库记录生成动态标题与描述
+        async Task<string> HtmlAsync(string url)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/html"));
+            var res = await client.SendAsync(req);
+            Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+            return await res.Content.ReadAsStringAsync();
+        }
+        var categoryHtml = await HtmlAsync("/blog/category/technic");
+        Assert.Contains("<title>技术 - zheng CMS</title>", categoryHtml);
+        Assert.Contains("zheng CMS 博客分类：技术 - 技术博文", categoryHtml);
+        var tagHtml = await HtmlAsync("/blog/tag/java");
+        Assert.Contains("<title>java - zheng CMS</title>", tagHtml);
+        Assert.Contains("zheng CMS 博客标签：java - java标签", tagHtml);
+        var newsHtml = await HtmlAsync("/news");
+        Assert.Contains("<title>资讯 - zheng CMS</title>", newsHtml);
+        Assert.Contains("zheng CMS 资讯频道", newsHtml);
+        var searchHtml = await HtmlAsync("/search/java");
+        Assert.Contains("<title>搜索：java - zheng CMS</title>", searchHtml);
+        Assert.Contains("zheng CMS 搜索：java", searchHtml);
     }
 
     [Fact]

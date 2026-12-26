@@ -17,7 +17,7 @@
 - **认证方式**：Cookie `zheng-upms-server-session-id`（登录 `/sso/login` 后由服务端签发，HttpOnly）。需登录的接口未登录时返回 `401 {"code":401,"message":"未登录","data":null}`；AJAX 请求（带 `X-Requested-With: XMLHttpRequest` 或 `Accept: application/json`）直接返回 JSON，普通浏览器 GET 访问会 302 跳转 `/sso/login`。
 - **权限校验**：后台接口带权限标识，用户不具备对应权限时返回 `403 {"code":403,"message":"无权限","data":"权限值"}`。
 - **视图接口与 JSON 扩展**：原 JSP 视图路径（如 `/manage/*/index`、`create`、`update`、`/manage/user/organization/{id}`、`/manage/user/role/{id}`、`/manage/role/permission/{id}`）在浏览器直接访问时返回内置 SPA HTML；其中 `GET /manage/user/organization/{id}` 与 `GET /manage/user/role/{id}` 带 `X-Requested-With: XMLHttpRequest` 时返回页面回显所需的 JSON 数据。
-- **前台页面内容协商**：CMS 前台 GET 页面路径（`/`、`/blog`、`/news`、`/qa` 及其 `category/{alias}`、`tag/{alias}`、`details|article|question/{id}`、`/page/{alias}`、`/search/{keyword}`、`/topic/list`、`/topic/{id}`）在请求头 `Accept` 包含 `text/html` 时返回公开站点 SPA（`site.html`）；`Accept: application/json`、`X-Requested-With: XMLHttpRequest` 或默认 `*/*` 返回等价 JSON；可在 URL 追加 `format=json` 强制 JSON。POST 评论/回答接口始终返回 JSON。
+- **前台页面内容协商**：CMS 前台 GET 页面路径（`/`、`/blog`、`/news`、`/qa` 及其 `category/{alias}`、`tag/{alias}`、`details|article|question/{id}`、`/page/{alias}`、`/search/{keyword}`、`/topic/list`、`/topic/{id}`）在请求头 `Accept` 包含 `text/html` 时返回公开站点 SPA（`site.html`）；`Accept: application/json`、`X-Requested-With: XMLHttpRequest` 或默认 `*/*` 返回等价 JSON；可在 URL 追加 `format=json` 强制 JSON。返回 HTML 时按路径及数据库记录注入 `<title>`、description 与 canonical（频道首页/类目/标签/搜索页使用系统、类目、标签的实际名称与描述，搜索页描述含结果数量；文章/问答详情、单页与专题详情使用实际标题）。POST 评论/回答接口始终返回 JSON。
 
 ## 2. SSO 单点登录
 

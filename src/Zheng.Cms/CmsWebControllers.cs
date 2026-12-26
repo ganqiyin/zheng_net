@@ -53,44 +53,115 @@ public abstract class CmsWebBaseController : ControllerBase
         return new { systems, categories, tags };
     }
 
-    protected async Task<object> IndexDataAsync(string code, int page, string sort, string order)
+    protected class ChannelPageData
+    {
+        public CmsSystem System { get; set; }
+        public List<CmsCategory> Categories { get; set; }
+        public List<CmsTag> Tags { get; set; }
+        public List<CmsArticle> Articles { get; set; }
+        public long Total { get; set; }
+        public int Page { get; set; }
+        public int Rows { get; set; }
+    }
+
+    protected async Task<ChannelPageData> ChannelDataAsync(string code, int page, string sort, string order)
     {
         if (page < 1) page = 1;
         if (string.IsNullOrWhiteSpace(sort)) sort = "orders";
         if (string.IsNullOrWhiteSpace(order)) order = "desc";
         var system = await SystemService.SelectFirstAsync(s => s.Code == code);
-        if (system == null) return new { system = (CmsSystem)null, categories = new List<CmsCategory>(), tags = new List<CmsTag>(), articles = new List<CmsArticle>(), total = 0L, page, rows = 10 };
+        if (system == null)
+            return new ChannelPageData { Categories = new List<CmsCategory>(), Tags = new List<CmsTag>(), Articles = new List<CmsArticle>(), Page = page, Rows = 10 };
         var categories = await CategoryService.SelectListAsync(c => c.SystemId == system.SystemId, "orders", "asc");
         var tags = await TagService.SelectListAsync(t => t.SystemId == system.SystemId, "orders", "asc");
         var offset = (page - 1) * 10;
         var articles = await ArticleService.SelectByOffsetAsync(offset, 10,
             a => a.Status == 1 && a.SystemId == system.SystemId, sort, order);
         var total = await ArticleService.CountAsync(a => a.Status == 1 && a.SystemId == system.SystemId);
-        return new { system, categories, tags, articles, total, page, rows = 10 };
+        return new ChannelPageData { System = system, Categories = categories, Tags = tags, Articles = articles, Total = total, Page = page, Rows = 10 };
     }
 
-    protected async Task<object> CategoryDataAsync(string code, string alias, int page)
+    protected async Task<IActionResult> ChannelPageOrJsonAsync(string code, int page, string sort, string order)
+    {
+        var data = await ChannelDataAsync(code, page, sort, order);
+        if (!WantsHtml()) return Ok(data);
+        var name = data.System?.Name;
+        var desc = string.IsNullOrWhiteSpace(name) ? null : $"zheng CMS {name}频道，汇总{name}分类、标签与最新文章。";
+        return PublicUi.Page(HttpContext, name, desc);
+    }
+
+    protected class CategoryPageData
+    {
+        public CmsSystem System { get; set; }
+        public CmsCategory Category { get; set; }
+        public List<CmsArticle> Articles { get; set; }
+        public long Total { get; set; }
+        public int Page { get; set; }
+        public int Rows { get; set; }
+    }
+
+    protected async Task<CategoryPageData> CategoryDataAsync(string code, string alias, int page)
     {
         if (page < 1) page = 1;
         var system = await SystemService.SelectFirstAsync(s => s.Code == code);
         var category = system == null ? null : await CategoryService.SelectFirstAsync(c => c.SystemId == system.SystemId && c.Alias == alias);
-        if (category == null) return new { system, category, articles = new List<CmsArticle>(), total = 0L, page, rows = 10 };
+        if (category == null)
+            return new CategoryPageData { System = system, Articles = new List<CmsArticle>(), Page = page, Rows = 10 };
         var offset = (page - 1) * 10;
         var articles = await ArticleService.SelectCmsArticlesByCategoryIdAsync(category.CategoryId, offset, 10);
         var total = await ArticleService.CountByCategoryIdAsync(category.CategoryId);
-        return new { system, category, articles, total, page, rows = 10 };
+        return new CategoryPageData { System = system, Category = category, Articles = articles, Total = total, Page = page, Rows = 10 };
     }
 
-    protected async Task<object> TagDataAsync(string code, string alias, int page)
+    protected async Task<IActionResult> CategoryPageOrJsonAsync(string code, string section, string alias, int page)
+    {
+        var data = await CategoryDataAsync(code, alias, page);
+        if (!WantsHtml()) return Ok(data);
+        var name = data.Category?.Name;
+        string desc = null;
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            desc = $"zheng CMS {section}分类：{name}";
+            if (!string.IsNullOrWhiteSpace(data.Category.Description)) desc += " - " + data.Category.Description.Trim();
+        }
+        return PublicUi.Page(HttpContext, name, desc);
+    }
+
+    protected class TagPageData
+    {
+        public CmsSystem System { get; set; }
+        public CmsTag Tag { get; set; }
+        public List<CmsArticle> Articles { get; set; }
+        public long Total { get; set; }
+        public int Page { get; set; }
+        public int Rows { get; set; }
+    }
+
+    protected async Task<TagPageData> TagDataAsync(string code, string alias, int page)
     {
         if (page < 1) page = 1;
         var system = await SystemService.SelectFirstAsync(s => s.Code == code);
         var tag = system == null ? null : await TagService.SelectFirstAsync(t => t.SystemId == system.SystemId && t.Alias == alias);
-        if (tag == null) return new { system, tag, articles = new List<CmsArticle>(), total = 0L, page, rows = 10 };
+        if (tag == null)
+            return new TagPageData { System = system, Articles = new List<CmsArticle>(), Page = page, Rows = 10 };
         var offset = (page - 1) * 10;
         var articles = await ArticleService.SelectCmsArticlesByTagIdAsync(tag.TagId, offset, 10);
         var total = await ArticleService.CountByTagIdAsync(tag.TagId);
-        return new { system, tag, articles, total, page, rows = 10 };
+        return new TagPageData { System = system, Tag = tag, Articles = articles, Total = total, Page = page, Rows = 10 };
+    }
+
+    protected async Task<IActionResult> TagPageOrJsonAsync(string code, string section, string alias, int page)
+    {
+        var data = await TagDataAsync(code, alias, page);
+        if (!WantsHtml()) return Ok(data);
+        var name = data.Tag?.Name;
+        string desc = null;
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            desc = $"zheng CMS {section}标签：{name}";
+            if (!string.IsNullOrWhiteSpace(data.Tag.Description)) desc += " - " + data.Tag.Description.Trim();
+        }
+        return PublicUi.Page(HttpContext, name, desc);
     }
 
     protected class ArticlePageData
@@ -163,15 +234,15 @@ public class BlogController : CmsWebBaseController
 
     [HttpGet("/blog")]
     public Task<IActionResult> Index(int page = 1, string sort = "orders", string order = "desc")
-        => PageOrJsonAsync(() => IndexDataAsync(Code, page, sort, order));
+        => ChannelPageOrJsonAsync(Code, page, sort, order);
 
     [HttpGet("/blog/category/{alias}")]
     public Task<IActionResult> Category(string alias, int page = 1)
-        => PageOrJsonAsync(() => CategoryDataAsync(Code, alias, page));
+        => CategoryPageOrJsonAsync(Code, "博客", alias, page);
 
     [HttpGet("/blog/tag/{alias}")]
     public Task<IActionResult> Tag(string alias, int page = 1)
-        => PageOrJsonAsync(() => TagDataAsync(Code, alias, page));
+        => TagPageOrJsonAsync(Code, "博客", alias, page);
 
     [HttpGet("/blog/details/{articleId:int}")]
     public Task<IActionResult> Details(int articleId)
@@ -192,15 +263,15 @@ public class NewsController : CmsWebBaseController
 
     [HttpGet("/news")]
     public Task<IActionResult> Index(int page = 1, string sort = "orders", string order = "desc")
-        => PageOrJsonAsync(() => IndexDataAsync(Code, page, sort, order));
+        => ChannelPageOrJsonAsync(Code, page, sort, order);
 
     [HttpGet("/news/category/{alias}")]
     public Task<IActionResult> Category(string alias, int page = 1)
-        => PageOrJsonAsync(() => CategoryDataAsync(Code, alias, page));
+        => CategoryPageOrJsonAsync(Code, "资讯", alias, page);
 
     [HttpGet("/news/tag/{alias}")]
     public Task<IActionResult> Tag(string alias, int page = 1)
-        => PageOrJsonAsync(() => TagDataAsync(Code, alias, page));
+        => TagPageOrJsonAsync(Code, "资讯", alias, page);
 
     [HttpGet("/news/article/{articleId:int}")]
     public Task<IActionResult> Article(int articleId)
@@ -221,15 +292,15 @@ public class QaController : CmsWebBaseController
 
     [HttpGet("/qa")]
     public Task<IActionResult> Index(int page = 1, string sort = "orders", string order = "desc")
-        => PageOrJsonAsync(() => IndexDataAsync(Code, page, sort, order));
+        => ChannelPageOrJsonAsync(Code, page, sort, order);
 
     [HttpGet("/qa/category/{alias}")]
     public Task<IActionResult> Category(string alias, int page = 1)
-        => PageOrJsonAsync(() => CategoryDataAsync(Code, alias, page));
+        => CategoryPageOrJsonAsync(Code, "问答", alias, page);
 
     [HttpGet("/qa/tag/{alias}")]
     public Task<IActionResult> Tag(string alias, int page = 1)
-        => PageOrJsonAsync(() => TagDataAsync(Code, alias, page));
+        => TagPageOrJsonAsync(Code, "问答", alias, page);
 
     [HttpGet("/qa/question/{articleId:int}")]
     public Task<IActionResult> Question(int articleId)
@@ -269,16 +340,16 @@ public class CmsSearchWebController : CmsWebBaseController
         : base(articleService, categoryService, tagService, systemService, commentService) { }
 
     [HttpGet("/search/{keyword}")]
-    public Task<IActionResult> Index(string keyword, int page = 1, string sort = "orders", string order = "desc")
-        => PageOrJsonAsync(async () =>
-        {
-            if (page < 1) page = 1;
-            var offset = (page - 1) * 10;
-            var articles = await ArticleService.SelectByOffsetAsync(offset, 10,
-                a => a.Status == 1 && a.Title.Contains(keyword), sort, order);
-            var total = await ArticleService.CountAsync(a => a.Status == 1 && a.Title.Contains(keyword));
-            return new { keyword, articles, total, page, rows = 10 };
-        });
+    public async Task<IActionResult> Index(string keyword, int page = 1, string sort = "orders", string order = "desc")
+    {
+        if (page < 1) page = 1;
+        var offset = (page - 1) * 10;
+        var articles = await ArticleService.SelectByOffsetAsync(offset, 10,
+            a => a.Status == 1 && a.Title.Contains(keyword), sort, order);
+        var total = await ArticleService.CountAsync(a => a.Status == 1 && a.Title.Contains(keyword));
+        if (!WantsHtml()) return Ok(new { keyword, articles, total, page, rows = 10 });
+        return PublicUi.Page(HttpContext, null, $"zheng CMS 搜索：{keyword}，共找到 {total} 条相关内容。");
+    }
 }
 
 public class CmsTopicWebController : CmsWebBaseController
