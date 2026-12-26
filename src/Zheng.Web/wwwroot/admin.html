@@ -210,15 +210,32 @@ async function renderDashboard() {
     <div class="card"><h3 style="margin:0 0 12px;font-size:15px">最近操作日志</h3><div style="overflow:auto">${logTable}</div></div>`;
 }
 let dragMenuId = null, dragMenuPid = null;
-async function renderList(key) {
+const listPages = {};
+async function renderList(key, page) {
   const res = RESOURCES.find(r => r.key === key);
-  const listQuery = key === 'menu' ? 'offset=0&limit=1000&sort=orders&order=asc' : 'offset=0&limit=100';
+  const pageSize = 20;
+  if (page) listPages[key] = page;
+  let currentPage = key === 'menu' ? 1 : Math.max(1, listPages[key] || 1);
+  const listQuery = key === 'menu'
+    ? 'offset=0&limit=1000&sort=orders&order=asc'
+    : `offset=${(currentPage - 1) * pageSize}&limit=${pageSize}`;
   const data = await api(`/manage/${key}/list?${listQuery}`);
   const rows = data.rows || [];
+  const total = data.total ?? rows.length;
+  const totalPages = key === 'menu' ? 1 : Math.max(1, Math.ceil(total / pageSize));
+  if (key !== 'menu' && currentPage > totalPages) {
+    listPages[key] = totalPages;
+    return renderList(key);
+  }
   const cols = rows.length ? Object.keys(rows[0]).filter(c => !['content','parameter','result'].includes(c)) : ['id'];
   const idKey = res.id;
-  const toolbar = `<div class="toolbar"><span style="color:#6b7280;font-size:13px">共 ${data.total ?? rows.length} 条${res.readonly ? '（只读）' : ''}${key === 'menu' ? '<span class="drag-hint">支持拖动整行在同一上级菜单内调整顺序</span>' : ''}</span>
+  const toolbar = `<div class="toolbar"><span style="color:#6b7280;font-size:13px">共 ${total} 条${res.readonly ? '（只读）' : ''}${key === 'menu' ? '<span class="drag-hint">支持拖动整行在同一上级菜单内调整顺序</span>' : ''}</span>
     ${res.readonly ? '' : `<a class="btn" href="/manage/${key}/create">+ 新增</a>`}</div>`;
+  const pager = key === 'menu' ? '' : `<div class="toolbar" style="margin-top:10px;justify-content:flex-end">
+    <span style="color:#6b7280;font-size:13px">第 ${currentPage} / ${totalPages} 页</span>
+    <button class="btn ghost small" ${currentPage <= 1 ? 'disabled' : ''} onclick="goListPage('${key}',${currentPage - 1})">上一页</button>
+    <button class="btn ghost small" ${currentPage >= totalPages ? 'disabled' : ''} onclick="goListPage('${key}',${currentPage + 1})">下一页</button>
+  </div>`;
   const table = rows.length ? `<div style="overflow:auto"><table><thead><tr>${cols.map(c => `<th>${esc(LABELS[c] || c)}</th>`).join('')}
     <th>操作</th></tr></thead><tbody>${rows.map(row => `<tr ${key === 'menu' ? `class="drag-row" draggable="true" data-menu-id="${row[idKey]}" data-pid="${row.pid ?? ''}"` : ''}>${cols.map(c => `<td>${esc(String(row[c] ?? '').slice(0, 160))}</td>`).join('')}
     <td class="actions">${res.readonly ? '' : `<a class="btn ghost small" href="/manage/${key}/update/${row[idKey]}">编辑</a>
@@ -230,9 +247,14 @@ async function renderList(key) {
     <a class="btn ghost small" href="/manage/user/permission/${row[idKey]}">权限</a>` : ''}
     ${key === 'role' ? `<a class="btn ghost small" href="/manage/role/permission/${row[idKey]}">权限</a>` : ''}</td></tr>`).join('')}</tbody></table></div>`
     : '<div class="empty">暂无数据</div>';
-  shell(key, res.label, `<div class="card">${toolbar}${table}</div>`);
+  shell(key, res.label, `<div class="card">${toolbar}${table}${pager}</div>`);
   if (key === 'menu') bindMenuDrag();
 }
+window.goListPage = function(key, page) {
+  if (page < 1) return;
+  listPages[key] = page;
+  renderList(key);
+};
 window.moveMenu = async function(dir, id) {
   const data = await api(`/manage/menu/${dir}/${id}`);
   if (data && data.code === 1) location.reload(); else alert((data && data.message) || '移动失败');
