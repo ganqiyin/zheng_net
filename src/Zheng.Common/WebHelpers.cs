@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Hosting;
+using System.Net;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
@@ -43,6 +44,7 @@ public static class AdminUi
 /// <summary>
 /// CMS 公开站点页面渲染器：浏览器（Accept 包含 text/html）访问前台路径时返回 site.html，
 /// 由 SPA 消费同一路径的 CMS JSON 接口；API 客户端仍获得 JSON。
+/// 返回前按路径注入 <title>、description 与 canonical，便于搜索引擎抓取页面元信息。
 /// </summary>
 public static class PublicUi
 {
@@ -50,15 +52,66 @@ public static class PublicUi
 
     public static ContentResult Page(HttpContext context)
     {
-        if (_cachedHtml != null)
-            return new ContentResult { Content = _cachedHtml, ContentType = "text/html; charset=utf-8" };
+        var template = LoadTemplate(context);
+        var seo = BuildSeo(context.Request);
+        var html = template
+            .Replace("{{TITLE}}", WebUtility.HtmlEncode(seo.Title))
+            .Replace("{{DESCRIPTION}}", WebUtility.HtmlEncode(seo.Description))
+            .Replace("{{CANONICAL}}", WebUtility.HtmlEncode(seo.Canonical));
+        return new ContentResult { Content = html, ContentType = "text/html; charset=utf-8" };
+    }
 
+    private static string LoadTemplate(HttpContext context)
+    {
+        if (_cachedHtml != null) return _cachedHtml;
         var env = context.RequestServices.GetRequiredService<IWebHostEnvironment>();
         var path = Path.Combine(env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot"), "site.html");
-        var html = File.Exists(path)
+        _cachedHtml = File.Exists(path)
             ? File.ReadAllText(path)
             : "<!doctype html><meta charset=\"utf-8\"><h1>zheng CMS</h1><p>site.html not found</p>";
-        _cachedHtml = html;
-        return new ContentResult { Content = html, ContentType = "text/html; charset=utf-8" };
+        return _cachedHtml;
+    }
+
+    private static (string Title, string Description, string Canonical) BuildSeo(HttpRequest request)
+    {
+        var path = request.Path.HasValue ? request.Path.Value : "/";
+        var segments = path.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var pageTitle = "首页";
+        if (segments.Length == 0)
+        {
+            pageTitle = "首页";
+        }
+        else
+        {
+            var root = segments[0].ToLowerInvariant();
+            var section = root switch { "blog" => "博客", "news" => "资讯", "qa" => "问答", _ => null };
+            if (section != null)
+            {
+                pageTitle = section;
+                if (segments.Length >= 2)
+                {
+                    var sub = segments[1].ToLowerInvariant();
+                    pageTitle = sub switch
+                    {
+                        "category" => section + "分类",
+                        "tag" => section + "标签",
+                        "details" or "article" or "question" => section + "详情",
+                        _ => section
+                    };
+                }
+            }
+            else if (root == "page") pageTitle = "单页";
+            else if (root == "search")
+            {
+                var keyword = segments.Length > 1 ? Uri.UnescapeDataString(segments[1]) : "";
+                pageTitle = string.IsNullOrEmpty(keyword) ? "搜索" : "搜索：" + keyword;
+            }
+            else if (root == "topic") pageTitle = segments.Length >= 2 && segments[1].Equals("list", StringComparison.OrdinalIgnoreCase) ? "专题列表" : "专题详情";
+            else pageTitle = "zheng 内容站点";
+        }
+        var title = pageTitle + " - zheng CMS";
+        var description = "zheng CMS 内容站点 - " + pageTitle + "，提供博客、资讯、问答、专题与搜索。";
+        var canonical = request.Scheme + "://" + request.Host + (string.IsNullOrEmpty(path) ? "/" : path);
+        return (title, description, canonical);
     }
 }
