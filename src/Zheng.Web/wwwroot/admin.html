@@ -211,14 +211,18 @@ async function renderDashboard() {
 }
 let dragMenuId = null, dragMenuPid = null;
 const listPages = {};
+const listSearch = {};
+const searchableKeys = ['user', 'organization', 'role', 'permission', 'system', 'log', 'article', 'comment'];
 async function renderList(key, page) {
   const res = RESOURCES.find(r => r.key === key);
   const pageSize = 20;
   if (page) listPages[key] = page;
   let currentPage = key === 'menu' ? 1 : Math.max(1, listPages[key] || 1);
-  const listQuery = key === 'menu'
+  const keyword = listSearch[key] || '';
+  let listQuery = key === 'menu'
     ? 'offset=0&limit=1000&sort=orders&order=asc'
     : `offset=${(currentPage - 1) * pageSize}&limit=${pageSize}`;
+  if (keyword) listQuery += `&search=${encodeURIComponent(keyword)}`;
   const data = await api(`/manage/${key}/list?${listQuery}`);
   const rows = data.rows || [];
   const total = data.total ?? rows.length;
@@ -229,8 +233,15 @@ async function renderList(key, page) {
   }
   const cols = rows.length ? Object.keys(rows[0]).filter(c => !['content','parameter','result'].includes(c)) : ['id'];
   const idKey = res.id;
+  const searchBox = searchableKeys.includes(key)
+    ? `<form onsubmit="applyListSearch('${key}');return false" style="display:flex;gap:6px;align-items:center">
+        <input id="listSearchInput" placeholder="搜索关键字" value="${esc(keyword)}" style="padding:6px 9px;border:1px solid #e5e7eb;border-radius:7px;font-size:13px;width:180px">
+        <button class="btn ghost small" type="submit">搜索</button>
+        ${keyword ? `<button class="btn ghost small" type="button" onclick="applyListSearch('${key}', true)">重置</button>` : ''}
+      </form>`
+    : '';
   const toolbar = `<div class="toolbar"><span style="color:#6b7280;font-size:13px">共 ${total} 条${res.readonly ? '（只读）' : ''}${key === 'menu' ? '<span class="drag-hint">支持拖动整行在同一上级菜单内调整顺序</span>' : ''}</span>
-    ${res.readonly ? '' : `<a class="btn" href="/manage/${key}/create">+ 新增</a>`}</div>`;
+    <span style="display:flex;gap:8px;align-items:center">${searchBox}${res.readonly ? '' : `<a class="btn" href="/manage/${key}/create">+ 新增</a>`}</span></div>`;
   const pager = key === 'menu' ? '' : `<div class="toolbar" style="margin-top:10px;justify-content:flex-end">
     <span style="color:#6b7280;font-size:13px">第 ${currentPage} / ${totalPages} 页</span>
     <button class="btn ghost small" ${currentPage <= 1 ? 'disabled' : ''} onclick="goListPage('${key}',${currentPage - 1})">上一页</button>
@@ -253,6 +264,12 @@ async function renderList(key, page) {
 window.goListPage = function(key, page) {
   if (page < 1) return;
   listPages[key] = page;
+  renderList(key);
+};
+window.applyListSearch = function(key, reset) {
+  const input = document.getElementById('listSearchInput');
+  listSearch[key] = reset ? '' : ((input && input.value) || '').trim();
+  listPages[key] = 1;
   renderList(key);
 };
 window.moveMenu = async function(dir, id) {

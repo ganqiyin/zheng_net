@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using System.Linq.Expressions;
 using Microsoft.AspNetCore.Mvc;
 using Zheng.Common;
 using Zheng.Data;
@@ -13,11 +14,12 @@ public abstract class CmsAdminBaseController : ControllerBase
     protected IActionResult Spa() => AdminUi.Page(HttpContext);
     protected static long NowMs() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
-    protected static async Task<object> Paged<T>(BaseService<T> service, int offset, int limit, string sort, string order)
+    protected static async Task<object> Paged<T>(BaseService<T> service, int offset, int limit, string sort, string order,
+        Expression<Func<T, bool>> where = null)
         where T : class
     {
-        var rows = await service.SelectByOffsetAsync(offset, limit, null, sort, order);
-        var total = await service.CountAsync();
+        var rows = await service.SelectByOffsetAsync(offset, limit, where, sort, order);
+        var total = await service.CountAsync(where);
         return new { rows, total };
     }
 }
@@ -36,8 +38,9 @@ public class CmsArticleController : CmsAdminBaseController
     [HttpGet("/manage/article/list")]
     [RequiresPermissions("cms:article:read")]
     [ApiOperation("文章列表")]
-    public async Task<object> List(int offset = 0, int limit = 10, string sort = null, string order = null)
-        => await Paged(_service, offset, limit, sort, order);
+    public async Task<object> List(int offset = 0, int limit = 10, string search = "", string sort = null, string order = null)
+        => await Paged(_service, offset, limit, sort, order,
+            string.IsNullOrWhiteSpace(search) ? null : a => a.Title != null && a.Title.Contains(search));
 
     [HttpGet("/manage/article/create")]
     [RequiresPermissions("cms:article:create")]
@@ -157,8 +160,9 @@ public class CmsCommentController : CmsAdminBaseController
     [HttpGet("/manage/comment/list")]
     [RequiresPermissions("cms:comment:read")]
     [ApiOperation("评论列表")]
-    public async Task<object> List(int offset = 0, int limit = 10, string sort = null, string order = null)
-        => await Paged(_service, offset, limit, sort, order);
+    public async Task<object> List(int offset = 0, int limit = 10, string search = "", string sort = null, string order = null)
+        => await Paged(_service, offset, limit, sort, order,
+            string.IsNullOrWhiteSpace(search) ? null : c => c.Content != null && c.Content.Contains(search));
 
     [HttpGet("/manage/comment/create")]
     [RequiresPermissions("cms:comment:create")]
