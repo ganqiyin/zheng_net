@@ -263,6 +263,8 @@ title=.NET10+迁移测试文章&author=zheng&description=dotnet10+port&status=1&
 | GET | `/search/{keyword}` | `page`、`sort`、`order` | `{ keyword, articles, total, page, rows }`（按标题包含关键字、status=1） |
 | GET | `/topic/list` | `page` | `{ topics, total, page, rows }` |
 | GET | `/topic/{topicId}` | - | `{ topic }` |
+| GET | `/rss.xml` | - | RSS 2.0 订阅，返回全部已发布文章最近 20 条（`application/rss+xml`） |
+| GET | `/blog/rss.xml`、`/news/rss.xml`、`/qa/rss.xml` | - | 按系统分频道的 RSS 2.0，链接分别指向 `/blog/details/{id}`、`/news/article/{id}`、`/qa/question/{id}` |
 
 ## 6. Ucenter 接口
 

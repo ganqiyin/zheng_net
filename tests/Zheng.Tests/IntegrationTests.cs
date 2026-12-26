@@ -69,6 +69,25 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
             HandleCookies = true
         });
 
+    [Fact]
+    public async Task Rss_Feed_Returns_Published_Articles()
+    {
+        using var client = NewClient();
+        var all = await client.GetAsync("/rss.xml");
+        Assert.Equal(HttpStatusCode.OK, all.StatusCode);
+        Assert.Contains("application/rss+xml", all.Content.Headers.ContentType.ToString());
+        var allXml = await all.Content.ReadAsStringAsync();
+        Assert.Contains("<rss version=\"2.0\">", allXml);
+        Assert.Contains("<item>", allXml);
+        Assert.Contains("zheng CMS", allXml);
+
+        var blog = await client.GetAsync("/blog/rss.xml");
+        Assert.Equal(HttpStatusCode.OK, blog.StatusCode);
+        var blogXml = await blog.Content.ReadAsStringAsync();
+        Assert.Contains("/blog/details/", blogXml);
+        Assert.DoesNotContain("/news/article/", blogXml);
+    }
+
     private static async Task<JsonElement> ReadJsonAsync(HttpResponseMessage response)
     {
         var text = await response.Content.ReadAsStringAsync();

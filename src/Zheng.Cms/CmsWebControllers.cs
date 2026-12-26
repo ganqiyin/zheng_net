@@ -1,4 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
+using System.Net;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using Zheng.Common;
 using Zheng.Data.Entities;
 
@@ -308,5 +311,91 @@ public class CmsTopicWebController : CmsWebBaseController
         if (!WantsHtml()) return Ok(new { topic });
         var desc = string.IsNullOrWhiteSpace(topic?.Title) ? null : $"zheng CMS 专题：{topic.Title}";
         return PublicUi.Page(HttpContext, topic?.Title, desc);
+    }
+}
+
+/// <summary>公开站点 RSS 2.0 订阅：全部已发布文章或按博客/资讯/问答系统分频道</summary>
+public class CmsFeedController : CmsWebBaseController
+{
+    public CmsFeedController(CmsArticleService articleService, CmsCategoryService categoryService,
+        CmsTagService tagService, CmsSystemService systemService, CmsCommentService commentService)
+        : base(articleService, categoryService, tagService, systemService, commentService) { }
+
+    [HttpGet("/rss.xml")]
+    public Task<IActionResult> All() => BuildFeedAsync(null, "zheng CMS");
+
+    [HttpGet("/blog/rss.xml")]
+    public Task<IActionResult> Blog() => BuildFeedAsync("blog", "博客");
+
+    [HttpGet("/news/rss.xml")]
+    public Task<IActionResult> News() => BuildFeedAsync("news", "资讯");
+
+    [HttpGet("/qa/rss.xml")]
+    public Task<IActionResult> Qa() => BuildFeedAsync("qa", "问答");
+
+    private async Task<IActionResult> BuildFeedAsync(string code, string channelTitle)
+    {
+        var systems = await SystemService.SelectListAsync(null, "orders", "asc");
+        int? systemId = null;
+        if (!string.IsNullOrEmpty(code))
+        {
+            var system = systems.FirstOrDefault(s => s.Code == code);
+            if (system != null) systemId = system.SystemId;
+            else return EmptyFeed(code, channelTitle);
+        }
+        var codeById = systems.Where(s => s.SystemId > 0 && !string.IsNullOrEmpty(s.Code))
+            .GroupBy(s => s.SystemId).ToDictionary(g => g.Key, g => g.First().Code);
+        var articles = await ArticleService.SelectByOffsetAsync(0, 20,
+            a => a.Status == 1 && (systemId == null || a.SystemId == systemId), "ctime", "desc");
+
+        var baseUrl = Request.Scheme + "://" + Request.Host;
+        var channel = new XElement("channel",
+            new XElement("title", "zheng CMS " + channelTitle),
+            new XElement("link", baseUrl + (string.IsNullOrEmpty(code) ? "/" : "/" + code)),
+            new XElement("description", "zheng CMS 内容站点 - " + channelTitle + " 最新文章"),
+            new XElement("language", "zh-CN"),
+            new XElement("lastBuildDate", DateTimeOffset.UtcNow.ToString("R")));
+        foreach (var a in articles)
+        {
+            var sysCode = a.SystemId.HasValue && codeById.TryGetValue(a.SystemId.Value, out var c) ? c : (code ?? "blog");
+            var link = baseUrl + ArticlePath(sysCode, a.ArticleId);
+            var summary = string.IsNullOrWhiteSpace(a.Description) ? PlainText(a.Content) : a.Description.Trim();
+            if (summary.Length > 180) summary = summary.Substring(0, 180) + "...";
+            var pubDate = a.Ctime > 0 ? DateTimeOffset.FromUnixTimeMilliseconds(a.Ctime).ToString("R") : DateTimeOffset.UtcNow.ToString("R");
+            channel.Add(new XElement("item",
+                new XElement("title", a.Title ?? ""),
+                new XElement("link", link),
+                new XElement("guid", new XAttribute("isPermaLink", "true"), link),
+                new XElement("description", summary),
+                new XElement("pubDate", pubDate)));
+        }
+        var doc = new XDocument(new XElement("rss", new XAttribute("version", "2.0"), channel));
+        var xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" + doc.ToString();
+        return Content(xml, "application/rss+xml; charset=utf-8");
+    }
+
+    private IActionResult EmptyFeed(string code, string channelTitle)
+    {
+        var baseUrl = Request.Scheme + "://" + Request.Host;
+        var channel = new XElement("channel",
+            new XElement("title", "zheng CMS " + channelTitle),
+            new XElement("link", baseUrl + (string.IsNullOrEmpty(code) ? "/" : "/" + code)),
+            new XElement("description", "zheng CMS 内容站点 - " + channelTitle + " 最新文章"));
+        var doc = new XDocument(new XElement("rss", new XAttribute("version", "2.0"), channel));
+        return Content("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" + doc.ToString(), "application/rss+xml; charset=utf-8");
+    }
+
+    private static string ArticlePath(string code, int articleId) => code switch
+    {
+        "news" => "/news/article/" + articleId,
+        "qa" => "/qa/question/" + articleId,
+        _ => "/blog/details/" + articleId
+    };
+
+    private static string PlainText(string html)
+    {
+        if (string.IsNullOrEmpty(html)) return "";
+        var text = WebUtility.HtmlDecode(Regex.Replace(html, "<[^>]+>", " "));
+        return Regex.Replace(text, "\\s+", " ").Trim();
     }
 }
