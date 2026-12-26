@@ -212,7 +212,7 @@ async function renderDashboard() {
 let dragMenuId = null, dragMenuPid = null;
 const listPages = {};
 const listSearch = {};
-const searchableKeys = ['user', 'organization', 'role', 'permission', 'system', 'log', 'article', 'comment'];
+const searchableKeys = ['user', 'organization', 'role', 'permission', 'system', 'log', 'article', 'comment', 'category', 'page', 'setting', 'tag', 'topic'];
 async function renderList(key, page) {
   const res = RESOURCES.find(r => r.key === key);
   const pageSize = 20;

@@ -101,8 +101,9 @@ public class CmsCategoryController : CmsAdminBaseController
     [HttpGet("/manage/category/list")]
     [RequiresPermissions("cms:category:read")]
     [ApiOperation("类目列表")]
-    public async Task<object> List(int offset = 0, int limit = 10, string sort = null, string order = null)
-        => await Paged(_service, offset, limit, sort, order);
+    public async Task<object> List(int offset = 0, int limit = 10, string search = "", string sort = null, string order = null)
+        => await Paged(_service, offset, limit, sort, order,
+            string.IsNullOrWhiteSpace(search) ? null : c => c.Name != null && c.Name.Contains(search));
 
     [HttpGet("/manage/category/create")]
     [RequiresPermissions("cms:category:create")]
@@ -296,8 +297,9 @@ public class CmsPageController : CmsAdminBaseController
     [HttpGet("/manage/page/list")]
     [RequiresPermissions("cms:page:read")]
     [ApiOperation("页面列表")]
-    public async Task<object> List(int offset = 0, int limit = 10, string sort = null, string order = null)
-        => await Paged(_service, offset, limit, sort, order);
+    public async Task<object> List(int offset = 0, int limit = 10, string search = "", string sort = null, string order = null)
+        => await Paged(_service, offset, limit, sort, order,
+            string.IsNullOrWhiteSpace(search) ? null : p => p.Title != null && p.Title.Contains(search));
 
     [HttpGet("/manage/page/create")]
     [RequiresPermissions("cms:page:create")]
@@ -354,8 +356,9 @@ public class CmsSettingController : CmsAdminBaseController
     [HttpGet("/manage/setting/list")]
     [RequiresPermissions("cms:setting:read")]
     [ApiOperation("配置列表")]
-    public async Task<object> List(int offset = 0, int limit = 10, string sort = null, string order = null)
-        => await Paged(_service, offset, limit, sort, order);
+    public async Task<object> List(int offset = 0, int limit = 10, string search = "", string sort = null, string order = null)
+        => await Paged(_service, offset, limit, sort, order,
+            string.IsNullOrWhiteSpace(search) ? null : s => s.SettingKey != null && s.SettingKey.Contains(search));
 
     [HttpGet("/manage/setting/create")]
     [RequiresPermissions("cms:setting:create")]
@@ -409,8 +412,9 @@ public class CmsTagController : CmsAdminBaseController
     [HttpGet("/manage/tag/list")]
     [RequiresPermissions("cms:tag:read")]
     [ApiOperation("标签列表")]
-    public async Task<object> List(int offset = 0, int limit = 10, string sort = null, string order = null)
-        => await Paged(_service, offset, limit, sort, order);
+    public async Task<object> List(int offset = 0, int limit = 10, string search = "", string sort = null, string order = null)
+        => await Paged(_service, offset, limit, sort, order,
+            string.IsNullOrWhiteSpace(search) ? null : t => t.Name != null && t.Name.Contains(search));
 
     [HttpGet("/manage/tag/create")]
     [RequiresPermissions("cms:tag:create")]
@@ -468,8 +472,9 @@ public class CmsTopicController : CmsAdminBaseController
     [HttpGet("/manage/topic/list")]
     [RequiresPermissions("cms:topic:read")]
     [ApiOperation("专题列表")]
-    public async Task<object> List(int offset = 0, int limit = 10, string sort = null, string order = null)
-        => await Paged(_service, offset, limit, sort, order);
+    public async Task<object> List(int offset = 0, int limit = 10, string search = "", string sort = null, string order = null)
+        => await Paged(_service, offset, limit, sort, order,
+            string.IsNullOrWhiteSpace(search) ? null : t => t.Title != null && t.Title.Contains(search));
 
     [HttpGet("/manage/topic/create")]
     [RequiresPermissions("cms:topic:create")]
