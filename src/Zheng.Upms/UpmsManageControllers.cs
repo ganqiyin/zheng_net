@@ -199,7 +199,7 @@ public class UpmsPermissionController : UpmsManageBaseController
     [HttpPost("/manage/permission/user/{id:int}")]
     [RequiresPermissions("upms:permission:read")]
     [ApiOperation("用户权限列表")]
-    public async Task<object> User(int id)
+    public async Task<object> UserPermissions(int id)
     {
         var typeParam = await FormValueAsync("type");
         sbyte type = 0;
