@@ -29,6 +29,22 @@ public class CmsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task BatchDelete_Removes_Multiple_Records_By_CommaSeparated_Ids()
+    {
+        _db.CmsTags.AddRange(
+            new CmsTag { Name = "标签A", Alias = "tag-a" },
+            new CmsTag { Name = "标签B", Alias = "tag-b" });
+        await _db.SaveChangesAsync();
+        var ids = string.Join(",", _db.CmsTags.Select(t => t.TagId).ToList());
+        var service = new CmsTagService(_db);
+
+        var count = await service.DeleteByPrimaryKeysAsync(ids);
+
+        Assert.Equal(2, count);
+        Assert.Equal(0, await service.CountAsync());
+    }
+
+    [Fact]
     public async Task Menu_UpDown_SwapsAdjacentSiblingOrders()
     {
         var top1 = new CmsMenu { Pid = null, Name = "首页", Url = "/", Orders = 1 };

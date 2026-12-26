@@ -233,6 +233,7 @@ async function renderList(key, page) {
   }
   const cols = rows.length ? Object.keys(rows[0]).filter(c => !['content','parameter','result'].includes(c)) : ['id'];
   const idKey = res.id;
+  const selectable = !res.readonly && key !== 'menu';
   const searchBox = searchableKeys.includes(key)
     ? `<form onsubmit="applyListSearch('${key}');return false" style="display:flex;gap:6px;align-items:center">
         <input id="listSearchInput" placeholder="搜索关键字" value="${esc(keyword)}" style="padding:6px 9px;border:1px solid #e5e7eb;border-radius:7px;font-size:13px;width:180px">
@@ -241,14 +242,14 @@ async function renderList(key, page) {
       </form>`
     : '';
   const toolbar = `<div class="toolbar"><span style="color:#6b7280;font-size:13px">共 ${total} 条${res.readonly ? '（只读）' : ''}${key === 'menu' ? '<span class="drag-hint">支持拖动整行在同一上级菜单内调整顺序</span>' : ''}</span>
-    <span style="display:flex;gap:8px;align-items:center">${searchBox}${res.readonly ? '' : `<a class="btn" href="/manage/${key}/create">+ 新增</a>`}</span></div>`;
+    <span style="display:flex;gap:8px;align-items:center">${searchBox}${selectable ? `<button class="btn danger small" type="button" onclick="batchDelete('${key}')">批量删除</button>` : ''}${res.readonly ? '' : `<a class="btn" href="/manage/${key}/create">+ 新增</a>`}</span></div>`;
   const pager = key === 'menu' ? '' : `<div class="toolbar" style="margin-top:10px;justify-content:flex-end">
     <span style="color:#6b7280;font-size:13px">第 ${currentPage} / ${totalPages} 页</span>
     <button class="btn ghost small" ${currentPage <= 1 ? 'disabled' : ''} onclick="goListPage('${key}',${currentPage - 1})">上一页</button>
     <button class="btn ghost small" ${currentPage >= totalPages ? 'disabled' : ''} onclick="goListPage('${key}',${currentPage + 1})">下一页</button>
   </div>`;
-  const table = rows.length ? `<div style="overflow:auto"><table><thead><tr>${cols.map(c => `<th>${esc(LABELS[c] || c)}</th>`).join('')}
-    <th>操作</th></tr></thead><tbody>${rows.map(row => `<tr ${key === 'menu' ? `class="drag-row" draggable="true" data-menu-id="${row[idKey]}" data-pid="${row.pid ?? ''}"` : ''}>${cols.map(c => `<td>${esc(String(row[c] ?? '').slice(0, 160))}</td>`).join('')}
+  const table = rows.length ? `<div style="overflow:auto"><table><thead><tr>${selectable ? '<th style="width:32px"><input type="checkbox" title="全选当前页" onclick="toggleAllRows(this)"></th>' : ''}${cols.map(c => `<th>${esc(LABELS[c] || c)}</th>`).join('')}
+    <th>操作</th></tr></thead><tbody>${rows.map(row => `<tr ${key === 'menu' ? `class="drag-row" draggable="true" data-menu-id="${row[idKey]}" data-pid="${row.pid ?? ''}"` : ''}>${selectable ? `<td><input type="checkbox" class="row-check" value="${esc(String(row[idKey]))}"></td>` : ''}${cols.map(c => `<td>${esc(String(row[c] ?? '').slice(0, 160))}</td>`).join('')}
     <td class="actions">${res.readonly ? '' : `<a class="btn ghost small" href="/manage/${key}/update/${row[idKey]}">编辑</a>
     <button class="btn danger small" onclick="removeRow('${key}','${row[idKey]}')">删除</button>`}
     ${key === 'menu' ? `<button class="btn ghost small" onclick="moveMenu('up','${row[idKey]}')">上移</button>
@@ -271,6 +272,17 @@ window.applyListSearch = function(key, reset) {
   listSearch[key] = reset ? '' : ((input && input.value) || '').trim();
   listPages[key] = 1;
   renderList(key);
+};
+window.toggleAllRows = function(master) {
+  document.querySelectorAll('.row-check').forEach(c => { c.checked = master.checked; });
+};
+window.batchDelete = async function(key) {
+  const ids = Array.from(document.querySelectorAll('.row-check:checked')).map(c => c.value);
+  if (!ids.length) { alert('请先勾选要删除的记录'); return; }
+  if (!confirm(`确认删除选中的 ${ids.length} 条记录？`)) return;
+  const data = await api(`/manage/${key}/delete/${ids.join(',')}`);
+  if (data && data.code === 1) renderList(key);
+  else alert((data && data.message) || '批量删除失败');
 };
 window.moveMenu = async function(dir, id) {
   const data = await api(`/manage/menu/${dir}/${id}`);
