@@ -317,12 +317,68 @@ public class CmsTopicWebController : CmsWebBaseController
 /// <summary>公开站点 RSS 2.0 订阅：全部已发布文章或按博客/资讯/问答系统分频道</summary>
 public class CmsFeedController : CmsWebBaseController
 {
+    private readonly CmsPageService _pageService;
+    private readonly CmsTopicService _topicService;
+
     public CmsFeedController(CmsArticleService articleService, CmsCategoryService categoryService,
-        CmsTagService tagService, CmsSystemService systemService, CmsCommentService commentService)
-        : base(articleService, categoryService, tagService, systemService, commentService) { }
+        CmsTagService tagService, CmsSystemService systemService, CmsCommentService commentService,
+        CmsPageService pageService, CmsTopicService topicService)
+        : base(articleService, categoryService, tagService, systemService, commentService)
+    {
+        _pageService = pageService;
+        _topicService = topicService;
+    }
 
     [HttpGet("/rss.xml")]
     public Task<IActionResult> All() => BuildFeedAsync(null, "zheng CMS");
+
+    [HttpGet("/robots.txt")]
+    public IActionResult Robots()
+    {
+        var baseUrl = Request.Scheme + "://" + Request.Host;
+        var text = "User-agent: *\nAllow: /\nDisallow: /manage/\nDisallow: /sso/\nSitemap: " + baseUrl + "/sitemap.xml\n";
+        return Content(text, "text/plain; charset=utf-8");
+    }
+
+    [HttpGet("/sitemap.xml")]
+    public async Task<IActionResult> Sitemap()
+    {
+        var baseUrl = Request.Scheme + "://" + Request.Host;
+        var urls = new List<string> { "/", "/blog", "/news", "/qa", "/topic/list" };
+        var systems = await SystemService.SelectListAsync(null, "orders", "asc");
+        var codeById = systems.Where(s => s.SystemId > 0 && !string.IsNullOrEmpty(s.Code))
+            .GroupBy(s => s.SystemId).ToDictionary(g => g.Key, g => g.First().Code);
+        var categories = await CategoryService.SelectListAsync(null, "orders", "asc");
+        foreach (var c in categories)
+        {
+            if (!c.SystemId.HasValue || string.IsNullOrEmpty(c.Alias) || !codeById.TryGetValue(c.SystemId.Value, out var code)) continue;
+            urls.Add("/" + code + "/category/" + Uri.EscapeDataString(c.Alias));
+        }
+        var tags = await TagService.SelectListAsync(null, "orders", "asc");
+        foreach (var t in tags)
+        {
+            if (!t.SystemId.HasValue || string.IsNullOrEmpty(t.Alias) || !codeById.TryGetValue(t.SystemId.Value, out var code)) continue;
+            urls.Add("/" + code + "/tag/" + Uri.EscapeDataString(t.Alias));
+        }
+        var articles = await ArticleService.SelectListAsync(a => a.Status == 1, "ctime", "desc");
+        foreach (var a in articles)
+        {
+            var code = a.SystemId.HasValue && codeById.TryGetValue(a.SystemId.Value, out var c) ? c : "blog";
+            urls.Add(ArticlePath(code, a.ArticleId));
+        }
+        var pages = await _pageService.SelectListAsync(null, "orders", "asc");
+        foreach (var p in pages)
+        {
+            if (!string.IsNullOrEmpty(p.Alias)) urls.Add("/page/" + Uri.EscapeDataString(p.Alias));
+        }
+        var topics = await _topicService.SelectListAsync(null, "orders", "asc");
+        foreach (var t in topics) urls.Add("/topic/" + t.TopicId);
+
+        XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
+        var doc = new XDocument(new XElement(ns + "urlset",
+            urls.Distinct().Select(u => new XElement(ns + "url", new XElement(ns + "loc", baseUrl + u)))));
+        return Content("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" + doc.ToString(), "application/xml; charset=utf-8");
+    }
 
     [HttpGet("/blog/rss.xml")]
     public Task<IActionResult> Blog() => BuildFeedAsync("blog", "博客");

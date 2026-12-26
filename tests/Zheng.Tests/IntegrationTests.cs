@@ -88,6 +88,29 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
         Assert.DoesNotContain("/news/article/", blogXml);
     }
 
+    [Fact]
+    public async Task Sitemap_And_Robots_Return_Expected_Content()
+    {
+        using var client = NewClient();
+        var sitemap = await client.GetAsync("/sitemap.xml");
+        Assert.Equal(HttpStatusCode.OK, sitemap.StatusCode);
+        Assert.Contains("application/xml", sitemap.Content.Headers.ContentType.ToString());
+        var xml = await sitemap.Content.ReadAsStringAsync();
+        Assert.Contains("http://www.sitemaps.org/schemas/sitemap/0.9", xml);
+        Assert.Contains("/blog/category/", xml);
+        Assert.Contains("/blog/details/", xml);
+        Assert.Contains("/page/", xml);
+        Assert.Contains("/topic/", xml);
+
+        var robots = await client.GetAsync("/robots.txt");
+        Assert.Equal(HttpStatusCode.OK, robots.StatusCode);
+        var text = await robots.Content.ReadAsStringAsync();
+        Assert.Contains("User-agent: *", text);
+        Assert.Contains("Disallow: /manage/", text);
+        Assert.Contains("Sitemap:", text);
+        Assert.Contains("/sitemap.xml", text);
+    }
+
     private static async Task<JsonElement> ReadJsonAsync(HttpResponseMessage response)
     {
         var text = await response.Content.ReadAsStringAsync();

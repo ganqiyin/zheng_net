@@ -265,6 +265,8 @@ title=.NET10+迁移测试文章&author=zheng&description=dotnet10+port&status=1&
 | GET | `/topic/{topicId}` | - | `{ topic }` |
 | GET | `/rss.xml` | - | RSS 2.0 订阅，返回全部已发布文章最近 20 条（`application/rss+xml`） |
 | GET | `/blog/rss.xml`、`/news/rss.xml`、`/qa/rss.xml` | - | 按系统分频道的 RSS 2.0，链接分别指向 `/blog/details/{id}`、`/news/article/{id}`、`/qa/question/{id}` |
+| GET | `/sitemap.xml` | - | 站点地图（`application/xml`）：首页、博客/资讯/问答、类目/标签、已发布文章、单页与专题 URL |
+| GET | `/robots.txt` | - | 爬虫规则：允许抓取、禁止 `/manage/` 与 `/sso/`，声明 `Sitemap` 地址 |
 
 ## 6. Ucenter 接口
 
