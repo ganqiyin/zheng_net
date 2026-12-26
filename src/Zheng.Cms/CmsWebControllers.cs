@@ -90,7 +90,14 @@ public abstract class CmsWebBaseController : ControllerBase
         return new { system, tag, articles, total, page, rows = 10 };
     }
 
-    protected async Task<object> ArticleDataAsync(string code, int articleId)
+    protected class ArticlePageData
+    {
+        public CmsArticle Article { get; set; }
+        public CmsSystem System { get; set; }
+        public List<CmsComment> Comments { get; set; }
+    }
+
+    protected async Task<ArticlePageData> ArticleDataAsync(string code, int articleId)
     {
         var article = await ArticleService.SelectByPrimaryKeyAsync(articleId);
         var system = await SystemService.SelectFirstAsync(s => s.Code == code);
@@ -104,7 +111,17 @@ public abstract class CmsWebBaseController : ControllerBase
             var systemId = system.SystemId;
             comments = await CommentService.SelectListAsync(c => c.SystemId == systemId && c.ArticleId == articleId && c.Status == 1, "ctime", "desc");
         }
-        return new { article, system, comments };
+        return new ArticlePageData { Article = article, System = system, Comments = comments };
+    }
+
+    /// <summary>详情页 HTML 使用文章标题/页面标题生成 SEO 元信息，JSON 请求返回原数据结构</summary>
+    protected async Task<IActionResult> ArticlePageOrJsonAsync(string code, int articleId, string section)
+    {
+        var data = await ArticleDataAsync(code, articleId);
+        if (!WantsHtml()) return Ok(data);
+        var title = data.Article?.Title;
+        var desc = string.IsNullOrWhiteSpace(title) ? null : $"zheng CMS {section}：{title}";
+        return PublicUi.Page(HttpContext, title, desc);
     }
 
     protected async Task<object> AddCommentAsync(string code, int articleId, CmsComment cmsComment)
@@ -155,7 +172,7 @@ public class BlogController : CmsWebBaseController
 
     [HttpGet("/blog/details/{articleId:int}")]
     public Task<IActionResult> Details(int articleId)
-        => PageOrJsonAsync(() => ArticleDataAsync(Code, articleId));
+        => ArticlePageOrJsonAsync(Code, articleId, "博客文章");
 
     [HttpPost("/blog/comment/{articleId:int}")]
     public Task<object> Comment(int articleId, CmsComment cmsComment)
@@ -184,7 +201,7 @@ public class NewsController : CmsWebBaseController
 
     [HttpGet("/news/article/{articleId:int}")]
     public Task<IActionResult> Article(int articleId)
-        => PageOrJsonAsync(() => ArticleDataAsync(Code, articleId));
+        => ArticlePageOrJsonAsync(Code, articleId, "资讯文章");
 
     [HttpPost("/news/comment/{articleId:int}")]
     public Task<object> Comment(int articleId, CmsComment cmsComment)
@@ -213,7 +230,7 @@ public class QaController : CmsWebBaseController
 
     [HttpGet("/qa/question/{articleId:int}")]
     public Task<IActionResult> Question(int articleId)
-        => PageOrJsonAsync(() => ArticleDataAsync(Code, articleId));
+        => ArticlePageOrJsonAsync(Code, articleId, "问答");
 
     [HttpPost("/qa/answer/{articleId:int}")]
     public Task<object> Answer(int articleId, CmsComment cmsComment)
@@ -233,12 +250,13 @@ public class CmsPageWebController : CmsWebBaseController
     }
 
     [HttpGet("/page/{alias}")]
-    public Task<IActionResult> Index(string alias)
-        => PageOrJsonAsync(async () =>
-        {
-            var page = await _pageService.SelectFirstAsync(p => p.Alias == alias);
-            return new { page };
-        });
+    public async Task<IActionResult> Index(string alias)
+    {
+        var page = await _pageService.SelectFirstAsync(p => p.Alias == alias);
+        if (!WantsHtml()) return Ok(new { page });
+        var desc = string.IsNullOrWhiteSpace(page?.Title) ? null : $"zheng CMS 单页：{page.Title}";
+        return PublicUi.Page(HttpContext, page?.Title, desc);
+    }
 }
 
 public class CmsSearchWebController : CmsWebBaseController
@@ -284,10 +302,11 @@ public class CmsTopicWebController : CmsWebBaseController
         });
 
     [HttpGet("/topic/{topicId:int}")]
-    public Task<IActionResult> Index(int topicId)
-        => PageOrJsonAsync(async () =>
-        {
-            var topic = await _topicService.SelectByPrimaryKeyAsync(topicId);
-            return new { topic };
-        });
+    public async Task<IActionResult> Index(int topicId)
+    {
+        var topic = await _topicService.SelectByPrimaryKeyAsync(topicId);
+        if (!WantsHtml()) return Ok(new { topic });
+        var desc = string.IsNullOrWhiteSpace(topic?.Title) ? null : $"zheng CMS 专题：{topic.Title}";
+        return PublicUi.Page(HttpContext, topic?.Title, desc);
+    }
 }

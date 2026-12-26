@@ -135,14 +135,14 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
         Assert.Contains("<meta name=\"description\"", html);
         Assert.Contains("rel=\"canonical\"", html);
 
-        // 详情页按路径注入对应标题与描述
-        using var detailReq = new HttpRequestMessage(HttpMethod.Get, "/blog/details/3");
+        // 详情页按路径注入标题与描述；不存在的文章回退到栏目默认标题
+        using var detailReq = new HttpRequestMessage(HttpMethod.Get, "/blog/details/999999");
         detailReq.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/html"));
         var detailRes = await client.SendAsync(detailReq);
         Assert.Equal(HttpStatusCode.OK, detailRes.StatusCode);
         var detailHtml = await detailRes.Content.ReadAsStringAsync();
         Assert.Contains("<title>博客详情 - zheng CMS</title>", detailHtml);
-        Assert.Contains("/blog/details/3", detailHtml);
+        Assert.Contains("/blog/details/999999", detailHtml);
 
         // 浏览器 Accept 下仍可通过 ?format=json 强制返回 JSON
         using var forcedReq = new HttpRequestMessage(HttpMethod.Get, "/blog?format=json");

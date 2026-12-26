@@ -50,10 +50,10 @@ public static class PublicUi
 {
     private static string _cachedHtml;
 
-    public static ContentResult Page(HttpContext context)
+    public static ContentResult Page(HttpContext context, string title = null, string description = null)
     {
         var template = LoadTemplate(context);
-        var seo = BuildSeo(context.Request);
+        var seo = BuildSeo(context.Request, title, description);
         var html = template
             .Replace("{{TITLE}}", WebUtility.HtmlEncode(seo.Title))
             .Replace("{{DESCRIPTION}}", WebUtility.HtmlEncode(seo.Description))
@@ -72,7 +72,7 @@ public static class PublicUi
         return _cachedHtml;
     }
 
-    private static (string Title, string Description, string Canonical) BuildSeo(HttpRequest request)
+    private static (string Title, string Description, string Canonical) BuildSeo(HttpRequest request, string titleOverride = null, string descriptionOverride = null)
     {
         var path = request.Path.HasValue ? request.Path.Value : "/";
         var segments = path.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
@@ -109,8 +109,11 @@ public static class PublicUi
             else if (root == "topic") pageTitle = segments.Length >= 2 && segments[1].Equals("list", StringComparison.OrdinalIgnoreCase) ? "专题列表" : "专题详情";
             else pageTitle = "zheng 内容站点";
         }
-        var title = pageTitle + " - zheng CMS";
-        var description = "zheng CMS 内容站点 - " + pageTitle + "，提供博客、资讯、问答、专题与搜索。";
+        var displayTitle = string.IsNullOrWhiteSpace(titleOverride) ? pageTitle : titleOverride.Trim();
+        var title = displayTitle + " - zheng CMS";
+        var description = string.IsNullOrWhiteSpace(descriptionOverride)
+            ? "zheng CMS 内容站点 - " + displayTitle + "，提供博客、资讯、问答、专题与搜索。"
+            : descriptionOverride.Trim();
         var canonical = request.Scheme + "://" + request.Host + (string.IsNullOrEmpty(path) ? "/" : path);
         return (title, description, canonical);
     }
