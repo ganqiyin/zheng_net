@@ -74,9 +74,18 @@ public class SignController : ControllerBase
             nickname = form["nickname"];
             password = form["password"];
         }
-        // 原项目为桩实现：无参数时返回成功；提供昵称+密码时写入 ucenter_user
+        // 原项目为桩实现：无参数时返回成功；提供昵称+密码时校验并写入 ucenter_user
         if (string.IsNullOrWhiteSpace(nickname) || string.IsNullOrWhiteSpace(password))
             return new UcenterResult(UcenterResultConstant.SUCCESS, "");
+        nickname = nickname.Trim();
+        var validator = new Validator()
+            .Length(nickname, 1, 20, "昵称")
+            .Length(password, 5, 32, "密码");
+        if (!validator.IsSuccess)
+            return new UcenterResult(UcenterResultConstant.FAILED, validator.Errors);
+        var exists = await _userService.SelectFirstAsync(u => u.Nickname == nickname);
+        if (exists != null)
+            return new UcenterResult(UcenterResultConstant.FAILED, "昵称已存在！");
         var salt = Guid.NewGuid().ToString("N");
         var user = new UcenterUser
         {
@@ -98,10 +107,25 @@ public class SignController : ControllerBase
         "text/html; charset=utf-8");
 
     [HttpPost("/signin")]
-    public Task<object> SigninPost()
+    public async Task<object> SigninPost()
     {
-        // 原项目桩实现
-        return Task.FromResult<object>(new UcenterResult(UcenterResultConstant.SUCCESS, ""));
+        string nickname = null, password = null;
+        if (Request.HasFormContentType)
+        {
+            var form = await Request.ReadFormAsync();
+            nickname = form["nickname"];
+            password = form["password"];
+        }
+        // 无参数时保持原桩实现返回成功；提供昵称+密码时校验 ucenter_user
+        if (string.IsNullOrWhiteSpace(nickname) || string.IsNullOrWhiteSpace(password))
+            return new UcenterResult(UcenterResultConstant.SUCCESS, "");
+        nickname = nickname.Trim();
+        var user = await _userService.SelectFirstAsync(u => u.Nickname == nickname);
+        if (user == null)
+            return new UcenterResult(UcenterResultConstant.FAILED, "帐号不存在！");
+        if (!string.Equals(user.Password, MD5Util.md5(password + user.Salt), StringComparison.OrdinalIgnoreCase))
+            return new UcenterResult(UcenterResultConstant.FAILED, "密码错误！");
+        return new UcenterResult(UcenterResultConstant.SUCCESS, user.UserId);
     }
 
     [HttpGet("/signout")]

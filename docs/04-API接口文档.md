@@ -283,9 +283,9 @@ title=.NET10+迁移测试文章&author=zheng&description=dotnet10+port&status=1&
 | 方法 | 路径 | 参数 | 返回 |
 | --- | --- | --- | --- |
 | GET | `/signup` | - | 注册 HTML 页面 |
-| POST | `/signup` | `nickname`、`password`（可选） | 无参数时兼容原桩实现返回 `{code:1,message:"success",data:""}`；提供昵称与密码时写入 `ucenter_user` 并返回新 `userId` |
+| POST | `/signup` | `nickname`、`password`（可选） | 无参数时兼容原桩实现返回 `{code:1,message:"success",data:""}`；提供昵称与密码时校验昵称 1~20 字、密码 5~32 字及昵称唯一，通过后写入 `ucenter_user`（加盐 MD5）并返回新 `userId`；校验失败返回 `{code:0}`（重复昵称 `data:"昵称已存在！"`） |
 | GET | `/signin` | - | 登录 HTML 页面 |
-| POST | `/signin` | - | 兼容原桩实现返回 `{code:1,message:"success",data:""}` |
+| POST | `/signin` | `nickname`、`password`（可选） | 无参数时兼容原桩实现返回 `{code:1,message:"success",data:""}`；提供昵称与密码时按昵称查询并比对加盐 MD5 密码，成功返回 `data:userId`，不存在返回 `{code:0,data:"帐号不存在！"}`，密码错误返回 `{code:0,data:"密码错误！"}` |
 | GET | `/signout` | - | 纯文本 `signout` |
 | GET | `/password_reset` | - | 找回密码 HTML 页面 |
 

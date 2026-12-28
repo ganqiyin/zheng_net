@@ -499,6 +499,45 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
     }
 
     [Fact]
+    public async Task Ucenter_Signup_And_Signin_Validate_Credentials()
+    {
+        using var client = NewClient();
+        var nickname = "uc" + Guid.NewGuid().ToString("N").Substring(0, 8);
+        var signup = await ReadJsonAsync(await client.PostAsync("/signup",
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["nickname"] = nickname, ["password"] = "pass123" })));
+        Assert.Equal(1, signup.GetProperty("code").GetInt32());
+        var userId = signup.GetProperty("data").GetInt32();
+        Assert.True(userId > 0);
+
+        // 重复昵称与过短密码校验
+        var duplicate = await ReadJsonAsync(await client.PostAsync("/signup",
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["nickname"] = nickname, ["password"] = "pass123" })));
+        Assert.Equal(0, duplicate.GetProperty("code").GetInt32());
+        Assert.Equal("昵称已存在！", duplicate.GetProperty("data").GetString());
+        var shortPwd = await ReadJsonAsync(await client.PostAsync("/signup",
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["nickname"] = nickname + "x", ["password"] = "123" })));
+        Assert.Equal(0, shortPwd.GetProperty("code").GetInt32());
+
+        // 登录校验：正确凭证、错误密码、不存在帐号
+        var ok = await ReadJsonAsync(await client.PostAsync("/signin",
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["nickname"] = nickname, ["password"] = "pass123" })));
+        Assert.Equal(1, ok.GetProperty("code").GetInt32());
+        Assert.Equal(userId, ok.GetProperty("data").GetInt32());
+        var wrong = await ReadJsonAsync(await client.PostAsync("/signin",
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["nickname"] = nickname, ["password"] = "wrong" })));
+        Assert.Equal(0, wrong.GetProperty("code").GetInt32());
+        Assert.Equal("密码错误！", wrong.GetProperty("data").GetString());
+        var missing = await ReadJsonAsync(await client.PostAsync("/signin",
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["nickname"] = nickname + "_none", ["password"] = "pass123" })));
+        Assert.Equal(0, missing.GetProperty("code").GetInt32());
+        Assert.Equal("帐号不存在！", missing.GetProperty("data").GetString());
+
+        // 空表单保持原桩实现兼容
+        var stub = await ReadJsonAsync(await client.PostAsync("/signin", new FormUrlEncodedContent(new Dictionary<string, string>())));
+        Assert.Equal(1, stub.GetProperty("code").GetInt32());
+    }
+
+    [Fact]
     public async Task Message_Publish_Requires_AccessKey()
     {
         var client = NewClient();
