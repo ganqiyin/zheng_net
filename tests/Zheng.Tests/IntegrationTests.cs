@@ -331,6 +331,8 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
         Assert.Contains("zheng 内容站点", html);
         Assert.Contains("system-card", html);
         Assert.Contains("href=\"/blog\"", html);
+        Assert.Contains("最新文章", html);
+        Assert.Contains("java开发笔记", html);
         var blogHtml = await HtmlAsync("/blog");
         Assert.Contains("java开发笔记", blogHtml);
         Assert.Contains("阅读：", blogHtml);

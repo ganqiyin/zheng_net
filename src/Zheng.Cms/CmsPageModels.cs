@@ -2,12 +2,13 @@ using Zheng.Data.Entities;
 
 namespace Zheng.Cms;
 
-/// <summary>公开站点首页数据：JSON 字段保持 systems/categories/tags</summary>
+/// <summary>公开站点首页数据：JSON 字段保持 systems/categories/tags，并附带最新文章 latestArticles</summary>
 public class HomePageData
 {
     public List<CmsSystem> Systems { get; set; }
     public List<CmsCategory> Categories { get; set; }
     public List<CmsTag> Tags { get; set; }
+    public List<CmsArticle> LatestArticles { get; set; }
 }
 
 /// <summary>频道首页数据：JSON 字段保持 system/categories/tags/articles/total/page/rows，并附带热门文章 hotArticles</summary>

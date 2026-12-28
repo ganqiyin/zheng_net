@@ -244,7 +244,7 @@ title=.NET10+迁移测试文章&author=zheng&description=dotnet10+port&status=1&
 
 | 方法 | 路径 | 参数 | 返回 |
 | --- | --- | --- | --- |
-| GET | `/` | - | `{ systems, categories, tags }` |
+| GET | `/` | - | `{ systems, categories, tags, latestArticles }`；`latestArticles` 为全站最新 5 篇已发布文章（`ctime desc`） |
 | GET | `/blog` | `page`（默认 1）、`sort`（默认 orders）、`order`（默认 desc） | `{ system, categories, tags, articles, hotArticles, total, page, rows:10 }`；`hotArticles` 为同系统已发布文章按阅读数降序前 5 篇 |
 | GET | `/blog/category/{alias}` | `page` | `{ system, category, articles, hotArticles, total, page, rows }` |
 | GET | `/blog/tag/{alias}` | `page` | `{ system, tag, articles, hotArticles, total, page, rows }` |

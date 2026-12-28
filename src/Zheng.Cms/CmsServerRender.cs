@@ -106,9 +106,18 @@ public static class CmsServerRender
             tagLinks.Append($"<a class=\"chip\" href=\"/{code}/tag/{Uri.EscapeDataString(t.Alias ?? "")}\">{E(t.Name)}</a>");
         }
         var tagHtml = tagLinks.Length > 0 ? tagLinks.ToString() : "<span class=\"msg-inline\">暂无标签</span>";
+        var latest = new StringBuilder();
+        foreach (var a in data.LatestArticles ?? new List<CmsArticle>())
+        {
+            var code = a.SystemId.HasValue && codeById.TryGetValue(a.SystemId.Value, out var c) ? c : "blog";
+            latest.Append(PostHtml(a, code));
+        }
+        var latestHtml = latest.Length > 0
+            ? $"<div class=\"card\"><div class=\"side-title\">最新文章</div>{latest}</div>"
+            : "";
         return $"<div><div class=\"card\"><h1 class=\"page-title\">zheng 内容站点</h1>" +
                $"<div class=\"sub\">博客 / 资讯 / 问答 三套内容系统，数据来自 .NET 10 CMS 模块</div>" +
-               $"<div class=\"system-grid\">{cardHtml}</div></div>" +
+               $"<div class=\"system-grid\">{cardHtml}</div></div>{latestHtml}" +
                $"<div class=\"card\"><div class=\"side-title\">全部标签</div><div class=\"chips\">{tagHtml}</div></div></div>";
     }
 

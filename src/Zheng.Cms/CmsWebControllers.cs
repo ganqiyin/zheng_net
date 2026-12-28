@@ -44,7 +44,8 @@ public abstract class CmsWebBaseController : ControllerBase
         var systems = await SystemService.SelectListAsync(null, "orders", "asc");
         var categories = await CategoryService.SelectListAsync(null, "orders", "asc");
         var tags = await TagService.SelectListAsync(null, "orders", "asc");
-        return new HomePageData { Systems = systems, Categories = categories, Tags = tags };
+        var latest = await ArticleService.SelectByOffsetAsync(0, 5, a => a.Status == 1, "ctime", "desc");
+        return new HomePageData { Systems = systems, Categories = categories, Tags = tags, LatestArticles = latest };
     }
 
     /// <summary>按系统查询已发布文章阅读数排行（readnumber desc，取前 limit 篇）</summary>

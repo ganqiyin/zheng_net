@@ -143,9 +143,14 @@ async function renderHome(){
       <p>${esc(s.description || '')}</p><div class="chips">${cats || '<span class="msg-inline">暂无类目</span>'}</div>
       <div style="margin-top:12px"><a class="btn" href="${url}">进入${esc(s.name)}</a></div></div>`;
   }).join('');
+  const latest = (data.latestArticles || []).map(a => {
+    const sys = (data.systems || []).find(s => s.systemId === a.systemId);
+    return postHtml({ ...a, _url: articleUrl(sys ? sys.code : 'blog', a.articleId) }, null);
+  }).join('') || '<div class="empty">暂无文章</div>';
   layout(`<div><div class="card"><h1 class="page-title">zheng 内容站点</h1>
       <div class="sub">博客 / 资讯 / 问答 三套内容系统，数据来自 .NET 10 CMS 模块</div>
       <div class="system-grid">${cards || '<div class="empty">暂无系统</div>'}</div></div>
+      <div class="card"><div class="side-title">最新文章</div>${latest}</div>
       <div class="card"><div class="side-title">全部标签</div><div class="chips">${(data.tags||[]).map(t => {
         const sys = (data.systems||[]).find(s => s.systemId === t.systemId);
         return `<a class="chip" href="/${sys?sys.code:'blog'}/tag/${encodeURIComponent(t.alias||'')}">${esc(t.name)}</a>`;
