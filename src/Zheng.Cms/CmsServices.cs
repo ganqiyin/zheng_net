@@ -58,6 +58,18 @@ public class CmsArticleService : BaseService<CmsArticle>
         return await Db.CmsArticles.Where(a => a.ArticleId == articleId)
             .ExecuteUpdateAsync(s => s.SetProperty(a => a.Readnumber, a => a.Readnumber + 1));
     }
+
+    /// <summary>同系统已发布文章（排除当前文章），按发布时间倒序取前 limit 篇作为相关文章</summary>
+    public virtual async Task<List<CmsArticle>> SelectRelatedArticlesAsync(int articleId, int? systemId, int limit = 5)
+    {
+        if (!systemId.HasValue) return new List<CmsArticle>();
+        if (limit <= 0) limit = 5;
+        var sid = systemId.Value;
+        return await Db.CmsArticles.AsNoTracking()
+            .Where(a => a.Status == 1 && a.SystemId == sid && a.ArticleId != articleId)
+            .OrderByDescending(a => a.Ctime).ThenByDescending(a => a.ArticleId)
+            .Take(limit).ToListAsync();
+    }
 }
 
 public class CmsArticleCategoryService : BaseService<CmsArticleCategory>

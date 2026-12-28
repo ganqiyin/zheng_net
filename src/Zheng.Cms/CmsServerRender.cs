@@ -169,6 +169,12 @@ public static class CmsServerRender
         var isQa = code == "qa";
         var label = isQa ? "回答问题" : "发表评论";
         var heading = isQa ? "回答" : "评论";
+        var related = new StringBuilder();
+        foreach (var r in data.RelatedArticles ?? new List<CmsArticle>())
+            related.Append($"<li><a href=\"{ArticleUrl(code, r.ArticleId)}\">{E(r.Title)}</a></li>");
+        var relatedHtml = related.Length > 0
+            ? $"<div class=\"card\"><div class=\"side-title\">相关文章</div><ul class=\"side-list\">{related}</ul></div>"
+            : "";
         return $"<div><div class=\"card\"><h1 class=\"article-title\">{E(a.Title)}</h1>" +
                $"<div class=\"meta\"><span>作者：{E(a.Author ?? "-")}</span><span>{E(FmtTime(a.Ctime))}</span>" +
                $"<span>阅读：{a.Readnumber}</span>{from}</div>" +
@@ -177,7 +183,7 @@ public static class CmsServerRender
                $"{commentHtml}<form class=\"comment-form\" id=\"commentForm\" style=\"margin-top:14px\">" +
                $"<textarea name=\"content\" placeholder=\"写下你的{(isQa ? "回答" : "评论")}...\" required></textarea>" +
                $"<div style=\"margin-top:10px\"><button class=\"btn\" type=\"submit\">{label}</button> " +
-               $"<span class=\"msg-inline\" id=\"commentMsg\"></span></div></form></div></div>" +
+               $"<span class=\"msg-inline\" id=\"commentMsg\"></span></div></form></div>{relatedHtml}</div>" +
                Sidebar(code, categories, tags, data.HotArticles);
     }
 

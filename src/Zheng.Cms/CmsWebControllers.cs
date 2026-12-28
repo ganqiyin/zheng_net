@@ -178,7 +178,14 @@ public abstract class CmsWebBaseController : ControllerBase
             comments = await CommentService.SelectListAsync(c => c.SystemId == systemId && c.ArticleId == articleId && c.Status == 1, "ctime", "desc");
         }
         var hot = await HotArticlesAsync(system?.SystemId);
-        return new ArticlePageData { Article = article, System = system, Comments = comments, HotArticles = hot };
+        var related = article == null
+            ? new List<CmsArticle>()
+            : await ArticleService.SelectRelatedArticlesAsync(articleId, system?.SystemId);
+        return new ArticlePageData
+        {
+            Article = article, System = system, Comments = comments,
+            HotArticles = hot, RelatedArticles = related
+        };
     }
 
     /// <summary>详情页 HTML 使用文章标题/页面标题生成 SEO 元信息并输出首屏内容，JSON 请求返回原数据结构</summary>

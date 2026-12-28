@@ -120,6 +120,17 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
         var second = await ReadJsonAsync(await client.GetAsync("/blog/details/20?format=json"));
         var after = second.GetProperty("article").GetProperty("readnumber").GetInt32();
         Assert.Equal(before + 1, after);
+
+        // 相关文章：同系统已发布文章，排除当前文章
+        var news = await ReadJsonAsync(await client.GetAsync("/news/article/3?format=json"));
+        var related = news.GetProperty("relatedArticles");
+        Assert.True(related.GetArrayLength() > 0);
+        foreach (var item in related.EnumerateArray())
+        {
+            Assert.NotEqual(3, item.GetProperty("articleId").GetInt32());
+            Assert.Equal(1, item.GetProperty("systemId").GetInt32());
+            Assert.Equal(1, item.GetProperty("status").GetInt32());
+        }
     }
 
     private static async Task<JsonElement> ReadJsonAsync(HttpResponseMessage response)
@@ -246,6 +257,8 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
         Assert.Contains("中国经济标题1", articleHtml);
         Assert.Contains("资讯内容", articleHtml);
         Assert.Contains("id=\"commentForm\"", articleHtml);
+        Assert.Contains("相关文章", articleHtml);
+        Assert.Contains("/blog/details/20", articleHtml);
         Assert.DoesNotContain("加载中...", articleHtml);
         Assert.Contains("java开发笔记", searchHtml);
         Assert.Contains("共 1 条结果", searchHtml);

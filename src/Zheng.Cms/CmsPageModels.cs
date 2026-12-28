@@ -47,13 +47,14 @@ public class TagPageData
     public int Rows { get; set; }
 }
 
-/// <summary>文章/问答详情页数据：JSON 字段保持 article/system/comments，并附带热门文章 hotArticles</summary>
+/// <summary>文章/问答详情页数据：JSON 字段保持 article/system/comments，并附带热门文章 hotArticles 与相关文章 relatedArticles</summary>
 public class ArticlePageData
 {
     public CmsArticle Article { get; set; }
     public CmsSystem System { get; set; }
     public List<CmsComment> Comments { get; set; }
     public List<CmsArticle> HotArticles { get; set; }
+    public List<CmsArticle> RelatedArticles { get; set; }
 }
 
 /// <summary>搜索结果页数据：JSON 字段保持 keyword/articles/total/page/rows</summary>

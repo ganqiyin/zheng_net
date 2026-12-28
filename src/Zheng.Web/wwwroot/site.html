@@ -184,6 +184,8 @@ async function renderDetail(sys, id){
       <div>${esc(c.content)}</div></div>`).join('') || '<div class="msg-inline">暂无评论</div>';
   const commentUrl = sys === 'qa' ? `/qa/answer/${id}` : `/${sys}/comment/${id}`;
   const label = sys === 'qa' ? '回答问题' : '发表评论';
+  const related = (data.relatedArticles || []).map(r => `<li><a href="${articleUrl(sys, r.articleId)}">${esc(r.title)}</a></li>`).join('');
+  const relatedCard = related ? `<div class="card"><div class="side-title">相关文章</div><ul class="side-list">${related}</ul></div>` : '';
   layout(`<div><div class="card">
       <h1 class="article-title">${esc(a.title)}</h1>
       <div class="meta"><span>作者：${esc(a.author || '-')}</span><span>${fmtTime(a.ctime)}</span><span>阅读：${esc(a.readnumber ?? 0)}</span>${a.fromurl ? `<span>来源：${esc(a.fromurl)}</span>` : ''}</div>
@@ -194,7 +196,7 @@ async function renderDetail(sys, id){
       <form class="comment-form" id="commentForm" style="margin-top:14px">
         <textarea name="content" placeholder="写下你的${sys === 'qa' ? '回答' : '评论'}..." required></textarea>
         <div style="margin-top:10px"><button class="btn" type="submit">${label}</button> <span class="msg-inline" id="commentMsg"></span></div>
-      </form></div>
+      </form></div>${relatedCard}
     </div>${sidebar(sys, base.categories, base.tags, data.hotArticles)}`,
     { title: a.title, nav: sys });
   const form = document.getElementById('commentForm');
