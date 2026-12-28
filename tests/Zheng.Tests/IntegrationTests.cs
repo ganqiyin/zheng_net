@@ -101,6 +101,7 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
         Assert.Contains("/blog/details/", xml);
         Assert.Contains("/page/", xml);
         Assert.Contains("/topic/", xml);
+        Assert.Contains("<lastmod>20", xml);
 
         var robots = await client.GetAsync("/robots.txt");
         Assert.Equal(HttpStatusCode.OK, robots.StatusCode);

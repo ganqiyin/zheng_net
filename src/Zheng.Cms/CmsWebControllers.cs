@@ -436,7 +436,10 @@ public class CmsFeedController : CmsWebBaseController
     public async Task<IActionResult> Sitemap()
     {
         var baseUrl = Request.Scheme + "://" + Request.Host;
-        var urls = new List<string> { "/", "/blog", "/news", "/qa", "/topic/list" };
+        var urls = new List<(string Loc, long? LastMod)>
+        {
+            ("/", null), ("/blog", null), ("/news", null), ("/qa", null), ("/topic/list", null)
+        };
         var systems = await SystemService.SelectListAsync(null, "orders", "asc");
         var codeById = systems.Where(s => s.SystemId > 0 && !string.IsNullOrEmpty(s.Code))
             .GroupBy(s => s.SystemId).ToDictionary(g => g.Key, g => g.First().Code);
@@ -444,32 +447,47 @@ public class CmsFeedController : CmsWebBaseController
         foreach (var c in categories)
         {
             if (!c.SystemId.HasValue || string.IsNullOrEmpty(c.Alias) || !codeById.TryGetValue(c.SystemId.Value, out var code)) continue;
-            urls.Add("/" + code + "/category/" + Uri.EscapeDataString(c.Alias));
+            urls.Add(("/" + code + "/category/" + Uri.EscapeDataString(c.Alias), c.Ctime));
         }
         var tags = await TagService.SelectListAsync(null, "orders", "asc");
         foreach (var t in tags)
         {
             if (!t.SystemId.HasValue || string.IsNullOrEmpty(t.Alias) || !codeById.TryGetValue(t.SystemId.Value, out var code)) continue;
-            urls.Add("/" + code + "/tag/" + Uri.EscapeDataString(t.Alias));
+            urls.Add(("/" + code + "/tag/" + Uri.EscapeDataString(t.Alias), t.Ctime));
         }
         var articles = await ArticleService.SelectListAsync(a => a.Status == 1, "ctime", "desc");
         foreach (var a in articles)
         {
             var code = a.SystemId.HasValue && codeById.TryGetValue(a.SystemId.Value, out var c) ? c : "blog";
-            urls.Add(ArticlePath(code, a.ArticleId));
+            urls.Add((ArticlePath(code, a.ArticleId), a.Ctime));
         }
         var pages = await _pageService.SelectListAsync(null, "orders", "asc");
         foreach (var p in pages)
         {
-            if (!string.IsNullOrEmpty(p.Alias)) urls.Add("/page/" + Uri.EscapeDataString(p.Alias));
+            if (!string.IsNullOrEmpty(p.Alias)) urls.Add(("/page/" + Uri.EscapeDataString(p.Alias), p.Ctime));
         }
         var topics = await _topicService.SelectListAsync(null, "orders", "asc");
-        foreach (var t in topics) urls.Add("/topic/" + t.TopicId);
+        foreach (var t in topics) urls.Add(("/topic/" + t.TopicId, t.Ctime));
 
         XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
         var doc = new XDocument(new XElement(ns + "urlset",
-            urls.Distinct().Select(u => new XElement(ns + "url", new XElement(ns + "loc", baseUrl + u)))));
+            urls.GroupBy(u => u.Loc).Select(g =>
+            {
+                var item = g.OrderByDescending(x => x.LastMod.HasValue).First();
+                var url = new XElement(ns + "url", new XElement(ns + "loc", baseUrl + item.Loc));
+                var lastmod = IsoDate(item.LastMod);
+                if (lastmod != null) url.Add(new XElement(ns + "lastmod", lastmod));
+                return url;
+            })));
         return Content("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" + doc.ToString(), "application/xml; charset=utf-8");
+    }
+
+    /// <summary>毫秒时间戳转为 sitemap lastmod 使用的 UTC 日期（yyyy-MM-dd）</summary>
+    private static string IsoDate(long? ms)
+    {
+        if (!ms.HasValue || ms.Value <= 0) return null;
+        try { return DateTimeOffset.FromUnixTimeMilliseconds(ms.Value).UtcDateTime.ToString("yyyy-MM-dd"); }
+        catch { return null; }
     }
 
     [HttpGet("/blog/rss.xml")]
