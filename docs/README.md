@@ -16,7 +16,7 @@
 | `src/Zheng.Oss` | OSS 模块：阿里云 OSS 直传 Policy、回调、演示接口 |
 | `src/Zheng.Platform` | Api / Message / Wechat / Demo 模块（SignalR 消息推送服务端、测试接口、演示接口） |
 | `src/Zheng.Message.Sdk` | 消息推送 SDK：`MessageHelper`（HTTP 推送客户端）与 `MessageClient`（SignalR 客户端），含 accessKey 鉴权 |
-| `src/Zheng.Web` | ASP.NET Core 10 宿主：Cookie 认证、权限过滤、操作日志、内置管理后台与公开站点 SPA、SignalR、数据库初始化 |
+| `src/Zheng.Web` | ASP.NET Core 10 宿主：Cookie 认证、权限过滤、操作日志、内置管理后台与公开站点（服务端首屏渲染 + SPA）、SignalR、数据库初始化 |
 | `tests/Zheng.Tests` | xUnit 自动化测试：工具类、认证、权限计算/排除、权限缓存与失效、权限树、用户权限隔离、会话存储、消息鉴权与历史、支付宝/OSS 签名、菜单排序、文章查询、RSS 与站点地图，以及 `WebApplicationFactory` 端到端测试等 45 个用例 |
 | `sql/zheng.sql` | 适配 MySQL 8.4 的建表 + 初始化脚本（36 张表） |
 | `sql/seed-data.sql` | 供 SQLite 首次启动自动导入的 291 条种子数据（显式列名） |

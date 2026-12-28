@@ -44,20 +44,24 @@ public static class AdminUi
 /// <summary>
 /// CMS 公开站点页面渲染器：浏览器（Accept 包含 text/html）访问前台路径时返回 site.html，
 /// 由 SPA 消费同一路径的 CMS JSON 接口；API 客户端仍获得 JSON。
-/// 返回前按路径注入 <title>、description 与 canonical，便于搜索引擎抓取页面元信息。
+/// 返回前按路径注入 <title>、description 与 canonical，便于搜索引擎抓取页面元信息；
+/// 可选注入服务端首屏渲染的 appHtml，脚本加载后由 SPA 接管交互。
 /// </summary>
 public static class PublicUi
 {
     private static string _cachedHtml;
 
-    public static ContentResult Page(HttpContext context, string title = null, string description = null)
+    public static ContentResult Page(HttpContext context, string title = null, string description = null,
+        string appHtml = null, string appClass = null)
     {
         var template = LoadTemplate(context);
         var seo = BuildSeo(context.Request, title, description);
         var html = template
             .Replace("{{TITLE}}", WebUtility.HtmlEncode(seo.Title))
             .Replace("{{DESCRIPTION}}", WebUtility.HtmlEncode(seo.Description))
-            .Replace("{{CANONICAL}}", WebUtility.HtmlEncode(seo.Canonical));
+            .Replace("{{CANONICAL}}", WebUtility.HtmlEncode(seo.Canonical))
+            .Replace("{{APP_CLASS}}", string.IsNullOrWhiteSpace(appClass) ? "wrap" : appClass)
+            .Replace("{{APP_CONTENT}}", string.IsNullOrEmpty(appHtml) ? "<div class=\"card\">加载中...</div>" : appHtml);
         return new ContentResult { Content = html, ContentType = "text/html; charset=utf-8" };
     }
 

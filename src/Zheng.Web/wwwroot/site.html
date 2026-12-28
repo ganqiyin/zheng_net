@@ -77,8 +77,8 @@
     <button type="submit">搜索</button>
   </form>
 </div></div>
-<div class="wrap" id="app"><div class="card">加载中...</div></div>
-<div class="footer">zheng · .NET 10 移植版 · 数据通过 CMS JSON 接口加载</div>
+<div class="{{APP_CLASS}}" id="app">{{APP_CONTENT}}</div>
+<div class="footer">zheng · .NET 10 移植版 · 服务端首屏渲染 + CMS JSON 接口增强</div>
 <script>
 function esc(v){ return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function fmtTime(ms){ if(!ms) return ''; try { return new Date(Number(ms)).toLocaleString('zh-CN',{hour12:false}); } catch(e){ return ''; } }

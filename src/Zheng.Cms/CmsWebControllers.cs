@@ -38,30 +38,12 @@ public abstract class CmsWebBaseController : ControllerBase
         return accept.IndexOf("text/html", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
-    protected async Task<IActionResult> PageOrJsonAsync(Func<Task<object>> dataFactory)
+    protected async Task<HomePageData> HomeDataAsync()
     {
-        if (WantsHtml()) return PublicUi.Page(HttpContext);
-        return Ok(await dataFactory());
-    }
-
-    protected async Task<object> HomeDataAsync(int page, string sort, string order)
-    {
-        if (page < 1) page = 1;
         var systems = await SystemService.SelectListAsync(null, "orders", "asc");
         var categories = await CategoryService.SelectListAsync(null, "orders", "asc");
         var tags = await TagService.SelectListAsync(null, "orders", "asc");
-        return new { systems, categories, tags };
-    }
-
-    protected class ChannelPageData
-    {
-        public CmsSystem System { get; set; }
-        public List<CmsCategory> Categories { get; set; }
-        public List<CmsTag> Tags { get; set; }
-        public List<CmsArticle> Articles { get; set; }
-        public long Total { get; set; }
-        public int Page { get; set; }
-        public int Rows { get; set; }
+        return new HomePageData { Systems = systems, Categories = categories, Tags = tags };
     }
 
     protected async Task<ChannelPageData> ChannelDataAsync(string code, int page, string sort, string order)
@@ -87,17 +69,7 @@ public abstract class CmsWebBaseController : ControllerBase
         if (!WantsHtml()) return Ok(data);
         var name = data.System?.Name;
         var desc = string.IsNullOrWhiteSpace(name) ? null : $"zheng CMS {name}频道，汇总{name}分类、标签与最新文章。";
-        return PublicUi.Page(HttpContext, name, desc);
-    }
-
-    protected class CategoryPageData
-    {
-        public CmsSystem System { get; set; }
-        public CmsCategory Category { get; set; }
-        public List<CmsArticle> Articles { get; set; }
-        public long Total { get; set; }
-        public int Page { get; set; }
-        public int Rows { get; set; }
+        return PublicUi.Page(HttpContext, name, desc, CmsServerRender.Channel(data, code, Request.Path.Value));
     }
 
     protected async Task<CategoryPageData> CategoryDataAsync(string code, string alias, int page)
@@ -124,17 +96,7 @@ public abstract class CmsWebBaseController : ControllerBase
             desc = $"zheng CMS {section}分类：{name}";
             if (!string.IsNullOrWhiteSpace(data.Category.Description)) desc += " - " + data.Category.Description.Trim();
         }
-        return PublicUi.Page(HttpContext, name, desc);
-    }
-
-    protected class TagPageData
-    {
-        public CmsSystem System { get; set; }
-        public CmsTag Tag { get; set; }
-        public List<CmsArticle> Articles { get; set; }
-        public long Total { get; set; }
-        public int Page { get; set; }
-        public int Rows { get; set; }
+        return PublicUi.Page(HttpContext, name, desc, CmsServerRender.Category(data, code, alias, Request.Path.Value));
     }
 
     protected async Task<TagPageData> TagDataAsync(string code, string alias, int page)
@@ -161,14 +123,7 @@ public abstract class CmsWebBaseController : ControllerBase
             desc = $"zheng CMS {section}标签：{name}";
             if (!string.IsNullOrWhiteSpace(data.Tag.Description)) desc += " - " + data.Tag.Description.Trim();
         }
-        return PublicUi.Page(HttpContext, name, desc);
-    }
-
-    protected class ArticlePageData
-    {
-        public CmsArticle Article { get; set; }
-        public CmsSystem System { get; set; }
-        public List<CmsComment> Comments { get; set; }
+        return PublicUi.Page(HttpContext, name, desc, CmsServerRender.Tag(data, code, alias, Request.Path.Value));
     }
 
     protected async Task<ArticlePageData> ArticleDataAsync(string code, int articleId)
@@ -188,14 +143,22 @@ public abstract class CmsWebBaseController : ControllerBase
         return new ArticlePageData { Article = article, System = system, Comments = comments };
     }
 
-    /// <summary>详情页 HTML 使用文章标题/页面标题生成 SEO 元信息，JSON 请求返回原数据结构</summary>
+    /// <summary>详情页 HTML 使用文章标题/页面标题生成 SEO 元信息并输出首屏内容，JSON 请求返回原数据结构</summary>
     protected async Task<IActionResult> ArticlePageOrJsonAsync(string code, int articleId, string section)
     {
         var data = await ArticleDataAsync(code, articleId);
         if (!WantsHtml()) return Ok(data);
         var title = data.Article?.Title;
         var desc = string.IsNullOrWhiteSpace(title) ? null : $"zheng CMS {section}：{title}";
-        return PublicUi.Page(HttpContext, title, desc);
+        List<CmsCategory> categories = new();
+        List<CmsTag> tags = new();
+        if (data.System != null)
+        {
+            var systemId = data.System.SystemId;
+            categories = await CategoryService.SelectListAsync(c => c.SystemId == systemId, "orders", "asc");
+            tags = await TagService.SelectListAsync(t => t.SystemId == systemId, "orders", "asc");
+        }
+        return PublicUi.Page(HttpContext, title, desc, CmsServerRender.Article(data, code, categories, tags));
     }
 
     protected async Task<object> AddCommentAsync(string code, int articleId, CmsComment cmsComment)
@@ -221,7 +184,12 @@ public class CmsIndexController : CmsWebBaseController
 
     [HttpGet("/")]
     [ApiOperation("网站首页")]
-    public Task<IActionResult> Index() => PageOrJsonAsync(() => HomeDataAsync(1, "orders", "asc"));
+    public async Task<IActionResult> Index()
+    {
+        var data = await HomeDataAsync();
+        if (!WantsHtml()) return Ok(data);
+        return PublicUi.Page(HttpContext, null, null, CmsServerRender.Home(data));
+    }
 }
 
 public class BlogController : CmsWebBaseController
@@ -329,7 +297,7 @@ public class CmsPageWebController : CmsWebBaseController
         var page = await _pageService.SelectFirstAsync(p => p.Alias == alias);
         if (!WantsHtml()) return Ok(new { page });
         var desc = string.IsNullOrWhiteSpace(page?.Title) ? null : $"zheng CMS 单页：{page.Title}";
-        return PublicUi.Page(HttpContext, page?.Title, desc);
+        return PublicUi.Page(HttpContext, page?.Title, desc, CmsServerRender.Page(page), "wrap single");
     }
 }
 
@@ -348,7 +316,10 @@ public class CmsSearchWebController : CmsWebBaseController
             a => a.Status == 1 && a.Title.Contains(keyword), sort, order);
         var total = await ArticleService.CountAsync(a => a.Status == 1 && a.Title.Contains(keyword));
         if (!WantsHtml()) return Ok(new { keyword, articles, total, page, rows = 10 });
-        return PublicUi.Page(HttpContext, null, $"zheng CMS 搜索：{keyword}，共找到 {total} 条相关内容。");
+        var systems = await SystemService.SelectListAsync(null, "orders", "asc");
+        var data = new SearchPageData { Keyword = keyword, Articles = articles, Total = total, Page = page, Rows = 10 };
+        return PublicUi.Page(HttpContext, null, $"zheng CMS 搜索：{keyword}，共找到 {total} 条相关内容。",
+            CmsServerRender.Search(data, systems, Request.Path.Value));
     }
 }
 
@@ -365,15 +336,16 @@ public class CmsTopicWebController : CmsWebBaseController
     }
 
     [HttpGet("/topic/list")]
-    public Task<IActionResult> List(int page = 1)
-        => PageOrJsonAsync(async () =>
-        {
-            if (page < 1) page = 1;
-            var offset = (page - 1) * 10;
-            var topics = await _topicService.SelectByOffsetAsync(offset, 10);
-            var total = await _topicService.CountAsync();
-            return new { topics, total, page, rows = 10 };
-        });
+    public async Task<IActionResult> List(int page = 1)
+    {
+        if (page < 1) page = 1;
+        var offset = (page - 1) * 10;
+        var topics = await _topicService.SelectByOffsetAsync(offset, 10);
+        var total = await _topicService.CountAsync();
+        var data = new TopicListPageData { Topics = topics, Total = total, Page = page, Rows = 10 };
+        if (!WantsHtml()) return Ok(data);
+        return PublicUi.Page(HttpContext, null, null, CmsServerRender.Topics(data, Request.Path.Value), "wrap single");
+    }
 
     [HttpGet("/topic/{topicId:int}")]
     public async Task<IActionResult> Index(int topicId)
@@ -381,7 +353,7 @@ public class CmsTopicWebController : CmsWebBaseController
         var topic = await _topicService.SelectByPrimaryKeyAsync(topicId);
         if (!WantsHtml()) return Ok(new { topic });
         var desc = string.IsNullOrWhiteSpace(topic?.Title) ? null : $"zheng CMS 专题：{topic.Title}";
-        return PublicUi.Page(HttpContext, topic?.Title, desc);
+        return PublicUi.Page(HttpContext, topic?.Title, desc, CmsServerRender.Topic(topic), "wrap single");
     }
 }
 

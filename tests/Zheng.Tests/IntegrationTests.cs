@@ -215,6 +215,26 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
         var searchHtml = await HtmlAsync("/search/java");
         Assert.Contains("<title>搜索：java - zheng CMS</title>", searchHtml);
         Assert.Contains("zheng CMS 搜索：java", searchHtml);
+
+        // 服务端首屏渲染：未执行脚本时 HTML 已包含首页卡片、文章列表、详情正文与评论表单
+        Assert.Contains("zheng 内容站点", html);
+        Assert.Contains("system-card", html);
+        Assert.Contains("href=\"/blog\"", html);
+        var blogHtml = await HtmlAsync("/blog");
+        Assert.Contains("java开发笔记", blogHtml);
+        Assert.Contains("阅读：", blogHtml);
+        Assert.Contains("类目", blogHtml);
+        Assert.Contains("标签", blogHtml);
+        var articleHtml = await HtmlAsync("/blog/details/3");
+        Assert.Contains("<title>中国经济标题1 - zheng CMS</title>", articleHtml);
+        Assert.Contains("中国经济标题1", articleHtml);
+        Assert.Contains("资讯内容", articleHtml);
+        Assert.Contains("id=\"commentForm\"", articleHtml);
+        Assert.DoesNotContain("加载中...", articleHtml);
+        Assert.Contains("java开发笔记", searchHtml);
+        Assert.Contains("共 1 条结果", searchHtml);
+        Assert.Contains("类目：技术", categoryHtml);
+        Assert.Contains("标签：java", tagHtml);
     }
 
     [Fact]
