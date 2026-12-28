@@ -58,6 +58,7 @@ public class ArticlePageData
     public List<CmsArticle> RelatedArticles { get; set; }
     public CmsArticle PrevArticle { get; set; }
     public CmsArticle NextArticle { get; set; }
+    public int CommentTotal { get; set; }
 }
 
 /// <summary>搜索结果页数据：JSON 字段保持 keyword/articles/total/page/rows</summary>

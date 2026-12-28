@@ -196,7 +196,7 @@ public static class CmsServerRender
                $"<div class=\"meta\"><span>作者：{E(a.Author ?? "-")}</span><span>{E(FmtTime(a.Ctime))}</span>" +
                $"<span>阅读：{a.Readnumber}</span>{from}</div>" +
                $"<div class=\"article-body\">{a.Content}</div></div>{navHtml}" +
-               $"<div class=\"card\"><h3 style=\"margin:0 0 8px;font-size:16px\">{heading}（{(data.Comments ?? new List<CmsComment>()).Count}）</h3>" +
+               $"<div class=\"card\"><h3 style=\"margin:0 0 8px;font-size:16px\">{heading}（{data.CommentTotal}）</h3>" +
                $"{commentHtml}<form class=\"comment-form\" id=\"commentForm\" style=\"margin-top:14px\">" +
                $"<textarea name=\"content\" placeholder=\"写下你的{(isQa ? "回答" : "评论")}...\" required></textarea>" +
                $"<div style=\"margin-top:10px\"><button class=\"btn\" type=\"submit\">{label}</button> " +

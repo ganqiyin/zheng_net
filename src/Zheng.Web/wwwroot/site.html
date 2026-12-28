@@ -200,7 +200,7 @@ async function renderDetail(sys, id){
       <div class="meta"><span>作者：${esc(a.author || '-')}</span><span>${fmtTime(a.ctime)}</span><span>阅读：${esc(a.readnumber ?? 0)}</span>${a.fromurl ? `<span>来源：${esc(a.fromurl)}</span>` : ''}</div>
       <div class="article-body">${a.content || ''}</div>
     </div>${navCard}
-    <div class="card"><h3 style="margin:0 0 8px;font-size:16px">${sys === 'qa' ? '回答' : '评论'}（${(data.comments||[]).length}）</h3>
+    <div class="card"><h3 style="margin:0 0 8px;font-size:16px">${sys === 'qa' ? '回答' : '评论'}（${data.commentTotal ?? (data.comments||[]).length}）</h3>
       ${comments}
       <form class="comment-form" id="commentForm" style="margin-top:14px">
         <textarea name="content" placeholder="写下你的${sys === 'qa' ? '回答' : '评论'}..." required></textarea>

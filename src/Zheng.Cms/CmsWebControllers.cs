@@ -171,6 +171,7 @@ public abstract class CmsWebBaseController : ControllerBase
         }
         var system = await SystemService.SelectFirstAsync(s => s.Code == code);
         List<CmsComment> comments;
+        var commentTotal = 0;
         if (system == null)
         {
             comments = new List<CmsComment>();
@@ -178,7 +179,8 @@ public abstract class CmsWebBaseController : ControllerBase
         else
         {
             var systemId = system.SystemId;
-            comments = await CommentService.SelectListAsync(c => c.SystemId == systemId && c.ArticleId == articleId && c.Status == 1, "ctime", "desc");
+            commentTotal = (int)await CommentService.CountAsync(c => c.SystemId == systemId && c.ArticleId == articleId && c.Status == 1);
+            comments = await CommentService.SelectByOffsetAsync(0, 50, c => c.SystemId == systemId && c.ArticleId == articleId && c.Status == 1, "ctime", "desc");
         }
         var hot = await HotArticlesAsync(system?.SystemId);
         var related = article == null
@@ -197,7 +199,8 @@ public abstract class CmsWebBaseController : ControllerBase
         {
             Article = article, System = system, Comments = comments,
             HotArticles = hot, RelatedArticles = related,
-            PrevArticle = prev, NextArticle = next
+            PrevArticle = prev, NextArticle = next,
+            CommentTotal = commentTotal
         };
     }
 

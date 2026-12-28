@@ -121,6 +121,8 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
         var second = await ReadJsonAsync(await client.GetAsync("/blog/details/20?format=json"));
         var after = second.GetProperty("article").GetProperty("readnumber").GetInt32();
         Assert.Equal(before + 1, after);
+        // 评论总数与最新 50 条评论
+        Assert.True(second.GetProperty("commentTotal").GetInt32() >= second.GetProperty("comments").GetArrayLength());
 
         // 相关文章：同系统已发布文章，排除当前文章
         var news = await ReadJsonAsync(await client.GetAsync("/news/article/3?format=json"));
