@@ -59,7 +59,8 @@ public static class CmsServerRender
         return $"<div class=\"pager\">{prev}<span>第 {page} / {pages} 页（共 {total} 条）</span>{next}</div>";
     }
 
-    private static string Sidebar(string code, IEnumerable<CmsCategory> categories, IEnumerable<CmsTag> tags)
+    private static string Sidebar(string code, IEnumerable<CmsCategory> categories, IEnumerable<CmsTag> tags,
+        IEnumerable<CmsArticle> hotArticles = null)
     {
         var cats = new StringBuilder();
         foreach (var c in categories ?? Enumerable.Empty<CmsCategory>())
@@ -67,10 +68,15 @@ public static class CmsServerRender
         var tgs = new StringBuilder();
         foreach (var t in tags ?? Enumerable.Empty<CmsTag>())
             tgs.Append($"<a class=\"chip\" href=\"/{code}/tag/{Uri.EscapeDataString(t.Alias ?? "")}\">{E(t.Name)}</a>");
+        var hot = new StringBuilder();
+        foreach (var a in hotArticles ?? Enumerable.Empty<CmsArticle>())
+            hot.Append($"<li><a href=\"{ArticleUrl(code, a.ArticleId)}\">{E(a.Title)}</a></li>");
         var catHtml = cats.Length > 0 ? cats.ToString() : "<li class=\"msg-inline\">暂无类目</li>";
         var tagHtml = tgs.Length > 0 ? tgs.ToString() : "<span class=\"msg-inline\">暂无标签</span>";
+        var hotHtml = hot.Length > 0 ? hot.ToString() : "<li class=\"msg-inline\">暂无文章</li>";
         return $"<div><div class=\"card\"><div class=\"side-title\">类目</div><ul class=\"side-list\">{catHtml}</ul></div>" +
-               $"<div class=\"card\"><div class=\"side-title\">标签</div><div class=\"chips\">{tagHtml}</div></div></div>";
+               $"<div class=\"card\"><div class=\"side-title\">标签</div><div class=\"chips\">{tagHtml}</div></div>" +
+               $"<div class=\"card\"><div class=\"side-title\">热门文章</div><ul class=\"side-list\">{hotHtml}</ul></div></div>";
     }
 
     public static string Home(HomePageData data)
@@ -115,30 +121,35 @@ public static class CmsServerRender
         return $"<div><div class=\"card\"><h1 class=\"page-title\">{E(heading)}</h1>" +
                $"<div class=\"sub\">{E(data.System?.Description ?? "")}</div>" +
                $"{postHtml}{Pager(data.Total, data.Page, data.Rows, path)}</div></div>" +
-               Sidebar(code, data.Categories, data.Tags);
+               Sidebar(code, data.Categories, data.Tags, data.HotArticles);
     }
 
-    public static string Category(CategoryPageData data, string code, string alias, string path)
+    public static string Category(CategoryPageData data, string code, string alias, string path,
+        IEnumerable<CmsCategory> categories, IEnumerable<CmsTag> tags)
     {
         var heading = Label(code) + " · 类目：" + (data.Category?.Name ?? alias);
-        return ListPage(heading, data.System?.Description, data.Articles, data.Total, data.Page, data.Rows, code, path, null, null);
+        return ListPage(heading, data.System?.Description, data.Articles, data.Total, data.Page, data.Rows,
+            code, path, categories, tags, data.HotArticles);
     }
 
-    public static string Tag(TagPageData data, string code, string alias, string path)
+    public static string Tag(TagPageData data, string code, string alias, string path,
+        IEnumerable<CmsCategory> categories, IEnumerable<CmsTag> tags)
     {
         var heading = Label(code) + " · 标签：" + (data.Tag?.Name ?? alias);
-        return ListPage(heading, data.System?.Description, data.Articles, data.Total, data.Page, data.Rows, code, path, null, null);
+        return ListPage(heading, data.System?.Description, data.Articles, data.Total, data.Page, data.Rows,
+            code, path, categories, tags, data.HotArticles);
     }
 
     private static string ListPage(string heading, string sub, List<CmsArticle> articles, long total, int page, int rows,
-        string code, string path, IEnumerable<CmsCategory> categories, IEnumerable<CmsTag> tags)
+        string code, string path, IEnumerable<CmsCategory> categories, IEnumerable<CmsTag> tags,
+        IEnumerable<CmsArticle> hotArticles)
     {
         var posts = new StringBuilder();
         foreach (var a in articles ?? new List<CmsArticle>()) posts.Append(PostHtml(a, code));
         var postHtml = posts.Length > 0 ? posts.ToString() : "<div class=\"empty\">暂无内容</div>";
         return $"<div><div class=\"card\"><h1 class=\"page-title\">{E(heading)}</h1>" +
                $"<div class=\"sub\">{E(sub ?? "")}</div>{postHtml}{Pager(total, page, rows, path)}</div></div>" +
-               Sidebar(code, categories, tags);
+               Sidebar(code, categories, tags, hotArticles);
     }
 
     public static string Article(ArticlePageData data, string code, List<CmsCategory> categories, List<CmsTag> tags)
@@ -167,7 +178,7 @@ public static class CmsServerRender
                $"<textarea name=\"content\" placeholder=\"写下你的{(isQa ? "回答" : "评论")}...\" required></textarea>" +
                $"<div style=\"margin-top:10px\"><button class=\"btn\" type=\"submit\">{label}</button> " +
                $"<span class=\"msg-inline\" id=\"commentMsg\"></span></div></form></div></div>" +
-               Sidebar(code, categories, tags);
+               Sidebar(code, categories, tags, data.HotArticles);
     }
 
     public static string Page(CmsPage page)

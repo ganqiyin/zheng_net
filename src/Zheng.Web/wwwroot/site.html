@@ -123,11 +123,13 @@ function pager(total, page, rows){
     <button ${page>=pages?'disabled':''} onclick="location.search='?page=${page+1}'">下一页</button>
   </div>`;
 }
-function sidebar(sys, categories, tags){
+function sidebar(sys, categories, tags, hotArticles){
   const cats = (categories || []).map(c => `<li><a href="/${sys}/category/${encodeURIComponent(c.alias||'')}">${esc(c.name)}</a></li>`).join('') || '<li class="msg-inline">暂无类目</li>';
   const tgs = (tags || []).map(t => `<a class="chip" href="/${sys}/tag/${encodeURIComponent(t.alias||'')}">${esc(t.name)}</a>`).join('') || '<span class="msg-inline">暂无标签</span>';
+  const hot = (hotArticles || []).map(a => `<li><a href="${articleUrl(sys, a.articleId)}">${esc(a.title)}</a></li>`).join('') || '<li class="msg-inline">暂无文章</li>';
   return `<div><div class="card"><div class="side-title">类目</div><ul class="side-list">${cats}</ul></div>
-    <div class="card"><div class="side-title">标签</div><div class="chips">${tgs}</div></div></div>`;
+    <div class="card"><div class="side-title">标签</div><div class="chips">${tgs}</div></div>
+    <div class="card"><div class="side-title">热门文章</div><ul class="side-list">${hot}</ul></div></div>`;
 }
 function sysLabel(sys){ return sys === 'blog' ? '博客' : (sys === 'news' ? '资讯' : '问答'); }
 
@@ -166,7 +168,7 @@ async function renderSystemList(sys, mode, alias){
   const posts = (data.articles || []).map(a => postHtml(a, sys)).join('') || '<div class="empty">暂无内容</div>';
   layout(`<div><div class="card"><h1 class="page-title">${esc(heading)}</h1>
       <div class="sub">${data.system ? esc(data.system.description || '') : ''}</div>
-      ${posts}${pager(data.total, p, data.rows || 10)}</div></div>${sidebar(sys, categories, tags)}`,
+      ${posts}${pager(data.total, p, data.rows || 10)}</div></div>${sidebar(sys, categories, tags, data.hotArticles)}`,
     { title: heading, nav: sys });
 }
 
@@ -193,7 +195,7 @@ async function renderDetail(sys, id){
         <textarea name="content" placeholder="写下你的${sys === 'qa' ? '回答' : '评论'}..." required></textarea>
         <div style="margin-top:10px"><button class="btn" type="submit">${label}</button> <span class="msg-inline" id="commentMsg"></span></div>
       </form></div>
-    </div>${sidebar(sys, base.categories, base.tags)}`,
+    </div>${sidebar(sys, base.categories, base.tags, data.hotArticles)}`,
     { title: a.title, nav: sys });
   const form = document.getElementById('commentForm');
   form.addEventListener('submit', async ev => {

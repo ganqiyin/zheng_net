@@ -175,6 +175,7 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
         Assert.Equal("博客", blog.GetProperty("system").GetProperty("name").GetString());
         Assert.True(blog.GetProperty("total").GetInt32() > 0);
         Assert.True(blog.GetProperty("articles").GetArrayLength() > 0);
+        Assert.True(blog.GetProperty("hotArticles").GetArrayLength() > 0);
 
         using var htmlReq = new HttpRequestMessage(HttpMethod.Get, "/");
         htmlReq.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/html"));
@@ -223,6 +224,10 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
         var newsHtml = await HtmlAsync("/news");
         Assert.Contains("<title>资讯 - zheng CMS</title>", newsHtml);
         Assert.Contains("zheng CMS 资讯频道", newsHtml);
+        // 侧栏热门文章按阅读数降序展示（种子数据中资讯系统阅读数最高的是“日本从地球消失...”）
+        Assert.Contains("热门文章", newsHtml);
+        Assert.Contains("日本从地球消失", newsHtml);
+        Assert.Contains("/news/article/8", newsHtml);
         var searchHtml = await HtmlAsync("/search/java");
         Assert.Contains("<title>搜索：java - zheng CMS</title>", searchHtml);
         Assert.Contains("zheng CMS 搜索：java", searchHtml);

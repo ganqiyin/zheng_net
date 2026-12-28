@@ -237,10 +237,10 @@ title=.NET10+迁移测试文章&author=zheng&description=dotnet10+port&status=1&
 | 方法 | 路径 | 参数 | 返回 |
 | --- | --- | --- | --- |
 | GET | `/` | - | `{ systems, categories, tags }` |
-| GET | `/blog` | `page`（默认 1）、`sort`（默认 orders）、`order`（默认 desc） | `{ system, categories, tags, articles, total, page, rows:10 }` |
-| GET | `/blog/category/{alias}` | `page` | `{ system, category, articles, total, page, rows }` |
-| GET | `/blog/tag/{alias}` | `page` | `{ system, tag, articles, total, page, rows }` |
-| GET | `/blog/details/{articleId}` | - | `{ article, system, comments }`；访问时 `article.readnumber` 原子加 1 并返回最新值 |
+| GET | `/blog` | `page`（默认 1）、`sort`（默认 orders）、`order`（默认 desc） | `{ system, categories, tags, articles, hotArticles, total, page, rows:10 }`；`hotArticles` 为同系统已发布文章按阅读数降序前 5 篇 |
+| GET | `/blog/category/{alias}` | `page` | `{ system, category, articles, hotArticles, total, page, rows }` |
+| GET | `/blog/tag/{alias}` | `page` | `{ system, tag, articles, hotArticles, total, page, rows }` |
+| GET | `/blog/details/{articleId}` | - | `{ article, system, comments, hotArticles }`；访问时 `article.readnumber` 原子加 1 并返回最新值 |
 | POST | `/blog/comment/{articleId}` | 表单字段同 `cms_comment`（如 `content`、`pid`） | `{ code:1, message:"success", data:count }` |
 | GET | `/news` | 同 `/blog` | 同 `/blog`（`system.code=news`） |
 | GET | `/news/category/{alias}` | `page` | 类目资讯列表 |
