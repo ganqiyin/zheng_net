@@ -129,6 +129,11 @@ public abstract class CmsWebBaseController : ControllerBase
     protected async Task<ArticlePageData> ArticleDataAsync(string code, int articleId)
     {
         var article = await ArticleService.SelectByPrimaryKeyAsync(articleId);
+        if (article != null)
+        {
+            var updated = await ArticleService.IncrementReadNumberAsync(articleId);
+            if (updated > 0) article.Readnumber += 1;
+        }
         var system = await SystemService.SelectFirstAsync(s => s.Code == code);
         List<CmsComment> comments;
         if (system == null)

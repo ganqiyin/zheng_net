@@ -240,17 +240,17 @@ title=.NET10+迁移测试文章&author=zheng&description=dotnet10+port&status=1&
 | GET | `/blog` | `page`（默认 1）、`sort`（默认 orders）、`order`（默认 desc） | `{ system, categories, tags, articles, total, page, rows:10 }` |
 | GET | `/blog/category/{alias}` | `page` | `{ system, category, articles, total, page, rows }` |
 | GET | `/blog/tag/{alias}` | `page` | `{ system, tag, articles, total, page, rows }` |
-| GET | `/blog/details/{articleId}` | - | `{ article, system, comments }` |
+| GET | `/blog/details/{articleId}` | - | `{ article, system, comments }`；访问时 `article.readnumber` 原子加 1 并返回最新值 |
 | POST | `/blog/comment/{articleId}` | 表单字段同 `cms_comment`（如 `content`、`pid`） | `{ code:1, message:"success", data:count }` |
 | GET | `/news` | 同 `/blog` | 同 `/blog`（`system.code=news`） |
 | GET | `/news/category/{alias}` | `page` | 类目资讯列表 |
 | GET | `/news/tag/{alias}` | `page` | 标签资讯列表 |
-| GET | `/news/article/{articleId}` | - | `{ article, system, comments }` |
+| GET | `/news/article/{articleId}` | - | `{ article, system, comments }`；访问时 `article.readnumber` 原子加 1 |
 | POST | `/news/comment/{articleId}` | 表单字段同 `cms_comment` | `{ code:1, ... }` |
 | GET | `/qa` | 同 `/blog` | 问答列表（`system.code=qa`） |
 | GET | `/qa/category/{alias}` | `page` | 类目问答列表 |
 | GET | `/qa/tag/{alias}` | `page` | 标签问答列表 |
-| GET | `/qa/question/{articleId}` | - | `{ article, system, comments }` |
+| GET | `/qa/question/{articleId}` | - | `{ article, system, comments }`；访问时 `article.readnumber` 原子加 1 |
 | POST | `/qa/answer/{articleId}` | 表单字段同 `cms_comment` | `{ code:1, ... }` |
 
 评论提交服务端自动填充：`ctime` 当前毫秒、`articleId`、`userId=1`、`status=1`、`ip`（X-Forwarded-For / X-Real-IP / 连接地址）、`agent`（User-Agent）、`systemId`（按前台系统 code 查询）。

@@ -111,6 +111,17 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
         Assert.Contains("/sitemap.xml", text);
     }
 
+    [Fact]
+    public async Task Article_Detail_Increments_Read_Number()
+    {
+        using var client = NewClient();
+        var first = await ReadJsonAsync(await client.GetAsync("/blog/details/20?format=json"));
+        var before = first.GetProperty("article").GetProperty("readnumber").GetInt32();
+        var second = await ReadJsonAsync(await client.GetAsync("/blog/details/20?format=json"));
+        var after = second.GetProperty("article").GetProperty("readnumber").GetInt32();
+        Assert.Equal(before + 1, after);
+    }
+
     private static async Task<JsonElement> ReadJsonAsync(HttpResponseMessage response)
     {
         var text = await response.Content.ReadAsStringAsync();

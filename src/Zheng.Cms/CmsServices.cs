@@ -51,6 +51,13 @@ public class CmsArticleService : BaseService<CmsArticle>
                     select a.ArticleId;
         return await query.LongCountAsync();
     }
+
+    /// <summary>文章详情访问时原子自增阅读数（数据库侧 readnumber = readnumber + 1）</summary>
+    public virtual async Task<int> IncrementReadNumberAsync(int articleId)
+    {
+        return await Db.CmsArticles.Where(a => a.ArticleId == articleId)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.Readnumber, a => a.Readnumber + 1));
+    }
 }
 
 public class CmsArticleCategoryService : BaseService<CmsArticleCategory>
