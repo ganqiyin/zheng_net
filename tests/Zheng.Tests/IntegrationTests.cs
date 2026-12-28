@@ -252,6 +252,9 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
         var healthJson = await ReadJsonAsync(health);
         Assert.Equal("ok", healthJson.GetProperty("status").GetString());
         Assert.Equal(".NET 10", healthJson.GetProperty("framework").GetString());
+        Assert.Equal("ok", healthJson.GetProperty("database").GetString());
+        Assert.False(string.IsNullOrEmpty(healthJson.GetProperty("version").GetString()));
+        Assert.True(healthJson.GetProperty("uptimeSeconds").GetInt64() >= 0);
 
         using var jsonReq = new HttpRequestMessage(HttpMethod.Get, "/blog?page=1");
         jsonReq.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));

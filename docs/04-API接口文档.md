@@ -327,7 +327,7 @@ title=.NET10+迁移测试文章&author=zheng&description=dotnet10+port&status=1&
 | Wechat | - | - | 仅保留 `WechatAppService` 骨架，无对外路由 |
 | Demo | GET | `/jsp` | 演示 HTML |
 | Demo | GET | `/thymeleaf` | `{ host, users: [{id,age,name}] }` |
-| 宿主附加 | GET | `/health` | `{ "status": "ok", "framework": ".NET 10" }` |
+| 宿主附加 | GET | `/health` | `{ "status": "ok", "framework": ".NET 10", "database": "ok", "version": "1.0.0.0", "uptimeSeconds": 12 }`；数据库不可连接时 `status="degraded"`、`database="unavailable"` |
 | 宿主附加 | GET | `/openapi/v1.json` | OpenAPI 3 文档（Swashbuckle.AspNetCore 生成，标题 `zheng .NET 10 API`） |
 | 宿主附加 | GET | `/openapi.html` | 本地离线 API 文档页（加载 `/openapi/v1.json`，支持路径/方法/摘要过滤与操作详情展开） |
 | 宿主附加 | GET | `/swagger` | 302 重定向到 `/openapi.html` |

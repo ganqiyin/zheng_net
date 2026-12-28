@@ -261,7 +261,22 @@ using (var scope = app.Services.CreateScope())
 
 app.MapControllers();
 app.MapHub<MessageHub>("/message-hub");
-app.MapGet("/health", () => Results.Ok(new { status = "ok", framework = ".NET 10" }));
+var appStartedAt = DateTimeOffset.UtcNow;
+app.MapGet("/health", async (ZhengDbContext db) =>
+{
+    bool databaseOk;
+    try { databaseOk = await db.Database.CanConnectAsync(); }
+    catch { databaseOk = false; }
+    var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "";
+    return Results.Ok(new
+    {
+        status = databaseOk ? "ok" : "degraded",
+        framework = ".NET 10",
+        database = databaseOk ? "ok" : "unavailable",
+        version,
+        uptimeSeconds = (long)(DateTimeOffset.UtcNow - appStartedAt).TotalSeconds
+    });
+});
 app.MapGet("/swagger", () => Results.Redirect("/openapi.html"));
 
 app.Run();
