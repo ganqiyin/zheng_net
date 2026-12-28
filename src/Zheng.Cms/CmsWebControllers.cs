@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using System.Linq.Expressions;
 using System.Net;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
@@ -359,9 +360,10 @@ public class CmsSearchWebController : CmsWebBaseController
     {
         if (page < 1) page = 1;
         var offset = (page - 1) * 10;
-        var articles = await ArticleService.SelectByOffsetAsync(offset, 10,
-            a => a.Status == 1 && a.Title.Contains(keyword), sort, order);
-        var total = await ArticleService.CountAsync(a => a.Status == 1 && a.Title.Contains(keyword));
+        Expression<Func<CmsArticle, bool>> where = a => a.Status == 1 &&
+            ((a.Title != null && a.Title.Contains(keyword)) || (a.Description != null && a.Description.Contains(keyword)));
+        var articles = await ArticleService.SelectByOffsetAsync(offset, 10, where, sort, order);
+        var total = await ArticleService.CountAsync(where);
         if (!WantsHtml()) return Ok(new { keyword, articles, total, page, rows = 10 });
         var systems = await SystemService.SelectListAsync(null, "orders", "asc");
         var data = new SearchPageData { Keyword = keyword, Articles = articles, Total = total, Page = page, Rows = 10 };

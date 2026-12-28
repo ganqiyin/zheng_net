@@ -321,6 +321,10 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
         var searchHtml = await HtmlAsync("/search/java");
         Assert.Contains("<title>搜索：java - zheng CMS</title>", searchHtml);
         Assert.Contains("zheng CMS 搜索：java", searchHtml);
+        // 搜索同时匹配文章描述：关键词“地震”命中描述“日本从地震中消失”
+        var descSearchHtml = await HtmlAsync("/search/" + Uri.EscapeDataString("地震"));
+        Assert.Contains("日本从地球消失", descSearchHtml);
+        Assert.Contains("共 1 条结果", descSearchHtml);
 
         // 服务端首屏渲染：未执行脚本时 HTML 已包含首页卡片、文章列表、详情正文与评论表单
         Assert.Contains("zheng 内容站点", html);
