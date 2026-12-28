@@ -261,7 +261,7 @@ title=.NET10+迁移测试文章&author=zheng&description=dotnet10+port&status=1&
 | GET | `/qa/question/{articleId}` | - | `{ article, system, comments }`；访问时 `article.readnumber` 原子加 1 |
 | POST | `/qa/answer/{articleId}` | 表单字段同 `cms_comment` | `{ code:1, ... }` |
 
-评论提交服务端自动填充：`ctime` 当前毫秒、`articleId`、`userId=1`、`status=1`、`ip`（X-Forwarded-For / X-Real-IP / 连接地址）、`agent`（User-Agent）、`systemId`（按前台系统 code 查询）。
+评论提交服务端自动填充：`ctime` 当前毫秒、`articleId`、`userId=1`、`status=1`、`ip`（X-Forwarded-For / X-Real-IP / 连接地址）、`agent`（User-Agent）、`systemId`（按前台系统 code 查询）。提交前校验 `content`（去除首尾空白后 1~1000 字，不通过返回 `{code:20002,data:[...]}`）；同一 IP 在 10 秒内对同一文章重复提交相同内容返回 `{code:0,message:"failed",data:"请勿重复提交评论"}`。
 
 ### 5.2 单页、搜索、专题
 

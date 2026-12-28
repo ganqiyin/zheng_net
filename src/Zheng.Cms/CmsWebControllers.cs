@@ -201,12 +201,21 @@ public abstract class CmsWebBaseController : ControllerBase
 
     protected async Task<object> AddCommentAsync(string code, int articleId, CmsComment cmsComment)
     {
+        var content = (cmsComment.Content ?? "").Trim();
+        var validator = new Validator().Length(content, 1, 1000, "内容");
+        if (!validator.IsSuccess) return new CmsResult(CmsResultConstant.INVALID_LENGTH, validator.Errors);
         var system = await SystemService.SelectFirstAsync(s => s.Code == code);
-        cmsComment.Ctime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var ip = RequestUtil.GetIpAddr(HttpContext);
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var duplicate = await CommentService.SelectFirstAsync(c =>
+            c.ArticleId == articleId && c.Ip == ip && c.Content == content && c.Ctime > now - 10000);
+        if (duplicate != null) return new CmsResult(CmsResultConstant.FAILED, "请勿重复提交评论");
+        cmsComment.Content = content;
+        cmsComment.Ctime = now;
         cmsComment.ArticleId = articleId;
         cmsComment.UserId = 1;
         cmsComment.Status = 1;
-        cmsComment.Ip = RequestUtil.GetIpAddr(HttpContext);
+        cmsComment.Ip = ip;
         cmsComment.Agent = Request.Headers["User-Agent"].FirstOrDefault();
         cmsComment.SystemId = system?.SystemId;
         var count = await CommentService.InsertSelectiveAsync(cmsComment);

@@ -186,6 +186,29 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
         Assert.DoesNotContain(afterDelete.GetProperty("articles").EnumerateArray(), a => a.GetProperty("title").GetString() == "关联测试文章");
     }
 
+    [Fact]
+    public async Task Public_Comment_Validates_Content_And_Blocks_Duplicate()
+    {
+        using var client = NewClient();
+        var empty = await ReadJsonAsync(await client.PostAsync("/blog/comment/20",
+            new FormUrlEncodedContent(new Dictionary<string, string>())));
+        Assert.Equal(20002, empty.GetProperty("code").GetInt32());
+
+        var tooLong = await ReadJsonAsync(await client.PostAsync("/blog/comment/20",
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["content"] = new string('a', 1001) })));
+        Assert.Equal(20002, tooLong.GetProperty("code").GetInt32());
+
+        var content = "评论校验测试 " + Guid.NewGuid().ToString("N");
+        var first = await ReadJsonAsync(await client.PostAsync("/blog/comment/20",
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["content"] = content })));
+        Assert.Equal(1, first.GetProperty("code").GetInt32());
+
+        var second = await ReadJsonAsync(await client.PostAsync("/blog/comment/20",
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["content"] = content })));
+        Assert.Equal(0, second.GetProperty("code").GetInt32());
+        Assert.Equal("请勿重复提交评论", second.GetProperty("data").GetString());
+    }
+
     private static async Task<JsonElement> ReadJsonAsync(HttpResponseMessage response)
     {
         var text = await response.Content.ReadAsStringAsync();
