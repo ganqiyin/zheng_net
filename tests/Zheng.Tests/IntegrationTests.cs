@@ -133,6 +133,59 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
         }
     }
 
+    [Fact]
+    public async Task Admin_Article_Relations_Sync_Category_And_Tag()
+    {
+        using var client = await LoginAdminAsync();
+
+        var options = await ReadJsonAsync(await client.GetAsync("/manage/article/relations/0"));
+        Assert.True(options.GetProperty("categories").GetArrayLength() > 0);
+        Assert.True(options.GetProperty("tags").GetArrayLength() > 0);
+        Assert.Equal(0, options.GetProperty("categoryIds").GetArrayLength());
+
+        var create = await client.PostAsync("/manage/article/create", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["title"] = "关联测试文章",
+            ["systemId"] = "3",
+            ["status"] = "1",
+            ["content"] = "关联测试正文",
+            ["categoryIds"] = "9",
+            ["tagIds"] = "5",
+            ["syncRelations"] = "1"
+        }));
+        Assert.Equal(1, (await ReadJsonAsync(create)).GetProperty("code").GetInt32());
+
+        var list = await ReadJsonAsync(await client.GetAsync("/manage/article/list?limit=10&search=" + Uri.EscapeDataString("关联测试文章")));
+        var articleId = list.GetProperty("rows")[0].GetProperty("articleId").GetInt32();
+
+        var relations = await ReadJsonAsync(await client.GetAsync($"/manage/article/relations/{articleId}"));
+        Assert.Contains(9, relations.GetProperty("categoryIds").EnumerateArray().Select(x => x.GetInt32()));
+        Assert.Contains(5, relations.GetProperty("tagIds").EnumerateArray().Select(x => x.GetInt32()));
+
+        var byCategory = await ReadJsonAsync(await client.GetAsync("/blog/category/technic?format=json"));
+        Assert.Contains(byCategory.GetProperty("articles").EnumerateArray(), a => a.GetProperty("title").GetString() == "关联测试文章");
+        var byTag = await ReadJsonAsync(await client.GetAsync("/blog/tag/java?format=json"));
+        Assert.Contains(byTag.GetProperty("articles").EnumerateArray(), a => a.GetProperty("title").GetString() == "关联测试文章");
+
+        // 更新时清空标签、保留类目
+        var update = await client.PostAsync($"/manage/article/update/{articleId}", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["title"] = "关联测试文章",
+            ["categoryIds"] = "9",
+            ["syncRelations"] = "1"
+        }));
+        Assert.Equal(1, (await ReadJsonAsync(update)).GetProperty("code").GetInt32());
+        var updated = await ReadJsonAsync(await client.GetAsync($"/manage/article/relations/{articleId}"));
+        Assert.Contains(9, updated.GetProperty("categoryIds").EnumerateArray().Select(x => x.GetInt32()));
+        Assert.Equal(0, updated.GetProperty("tagIds").GetArrayLength());
+
+        // 删除文章同时清理关联，前台类目页不再出现
+        var deleted = await ReadJsonAsync(await client.GetAsync($"/manage/article/delete/{articleId}"));
+        Assert.Equal(1, deleted.GetProperty("code").GetInt32());
+        var afterDelete = await ReadJsonAsync(await client.GetAsync("/blog/category/technic?format=json"));
+        Assert.DoesNotContain(afterDelete.GetProperty("articles").EnumerateArray(), a => a.GetProperty("title").GetString() == "关联测试文章");
+    }
+
     private static async Task<JsonElement> ReadJsonAsync(HttpResponseMessage response)
     {
         var text = await response.Content.ReadAsStringAsync();

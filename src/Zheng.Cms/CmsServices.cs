@@ -70,6 +70,42 @@ public class CmsArticleService : BaseService<CmsArticle>
             .OrderByDescending(a => a.Ctime).ThenByDescending(a => a.ArticleId)
             .Take(limit).ToListAsync();
     }
+
+    /// <summary>同步文章类目关联：先清空后重建（去重）</summary>
+    public virtual async Task SyncCategoriesAsync(int articleId, IEnumerable<int> categoryIds)
+    {
+        var existing = await Db.CmsArticleCategories.Where(ac => ac.ArticleId == articleId).ToListAsync();
+        if (existing.Count > 0) Db.CmsArticleCategories.RemoveRange(existing);
+        foreach (var categoryId in (categoryIds ?? Enumerable.Empty<int>()).Distinct())
+            Db.CmsArticleCategories.Add(new CmsArticleCategory { ArticleId = articleId, CategoryId = categoryId });
+        await Db.SaveChangesAsync();
+    }
+
+    /// <summary>同步文章标签关联：先清空后重建（去重）</summary>
+    public virtual async Task SyncTagsAsync(int articleId, IEnumerable<int> tagIds)
+    {
+        var existing = await Db.CmsArticleTags.Where(at => at.ArticleId == articleId).ToListAsync();
+        if (existing.Count > 0) Db.CmsArticleTags.RemoveRange(existing);
+        foreach (var tagId in (tagIds ?? Enumerable.Empty<int>()).Distinct())
+            Db.CmsArticleTags.Add(new CmsArticleTag { ArticleId = articleId, TagId = tagId });
+        await Db.SaveChangesAsync();
+    }
+
+    /// <summary>批量删除文章时同步清理类目/标签关联</summary>
+    public override async Task<int> DeleteByPrimaryKeysAsync(string ids)
+    {
+        if (string.IsNullOrWhiteSpace(ids)) return 0;
+        var idList = new List<int>();
+        foreach (var part in ids.Split(new[] { '-', ',', ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            if (int.TryParse(part, out var id)) idList.Add(id);
+        if (idList.Count == 0) return 0;
+        var categories = await Db.CmsArticleCategories.Where(ac => idList.Contains(ac.ArticleId)).ToListAsync();
+        if (categories.Count > 0) Db.CmsArticleCategories.RemoveRange(categories);
+        var tags = await Db.CmsArticleTags.Where(at => idList.Contains(at.ArticleId)).ToListAsync();
+        if (tags.Count > 0) Db.CmsArticleTags.RemoveRange(tags);
+        await Db.SaveChangesAsync();
+        return await base.DeleteByPrimaryKeysAsync(ids);
+    }
 }
 
 public class CmsArticleCategoryService : BaseService<CmsArticleCategory>

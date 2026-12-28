@@ -28,7 +28,20 @@ public abstract class CmsAdminBaseController : ControllerBase
 public class CmsArticleController : CmsAdminBaseController
 {
     private readonly CmsArticleService _service;
-    public CmsArticleController(CmsArticleService service) => _service = service;
+    private readonly CmsArticleCategoryService _articleCategoryService;
+    private readonly CmsArticleTagService _articleTagService;
+    private readonly CmsCategoryService _categoryService;
+    private readonly CmsTagService _tagService;
+
+    public CmsArticleController(CmsArticleService service, CmsArticleCategoryService articleCategoryService,
+        CmsArticleTagService articleTagService, CmsCategoryService categoryService, CmsTagService tagService)
+    {
+        _service = service;
+        _articleCategoryService = articleCategoryService;
+        _articleTagService = articleTagService;
+        _categoryService = categoryService;
+        _tagService = tagService;
+    }
 
     [HttpGet("/manage/article/index")]
     [RequiresPermissions("cms:article:read")]
@@ -42,6 +55,24 @@ public class CmsArticleController : CmsAdminBaseController
         => await Paged(_service, offset, limit, sort, order,
             string.IsNullOrWhiteSpace(search) ? null : a => a.Title != null && a.Title.Contains(search));
 
+    /// <summary>文章类目/标签关联回显：id=0 表示新增场景，返回可选项与空选择</summary>
+    [HttpGet("/manage/article/relations/{id:int}")]
+    [RequiresPermissions("cms:article:read")]
+    [ApiOperation("文章类目与标签关联")]
+    public async Task<object> Relations(int id)
+    {
+        var categories = await _categoryService.SelectListAsync(null, "orders", "asc");
+        var tags = await _tagService.SelectListAsync(null, "orders", "asc");
+        var article = id > 0 ? await _service.SelectByPrimaryKeyAsync(id) : null;
+        var categoryIds = id > 0
+            ? (await _articleCategoryService.SelectListAsync(ac => ac.ArticleId == id)).Select(ac => ac.CategoryId).ToList()
+            : new List<int>();
+        var tagIds = id > 0
+            ? (await _articleTagService.SelectListAsync(at => at.ArticleId == id)).Select(at => at.TagId).ToList()
+            : new List<int>();
+        return new { article, categories, tags, categoryIds, tagIds };
+    }
+
     [HttpGet("/manage/article/create")]
     [RequiresPermissions("cms:article:create")]
     [ApiOperation("新增文章")]
@@ -50,7 +81,7 @@ public class CmsArticleController : CmsAdminBaseController
     [HttpPost("/manage/article/create")]
     [RequiresPermissions("cms:article:create")]
     [ApiOperation("新增文章")]
-    public async Task<object> Create(CmsArticle cmsArticle)
+    public async Task<object> Create(CmsArticle cmsArticle, int[] categoryIds = null, int[] tagIds = null, int syncRelations = 0)
     {
         var validator = new Validator().Length(cmsArticle.Title, 1, 200, "标题");
         if (!validator.IsSuccess) return new CmsResult(CmsResultConstant.INVALID_LENGTH, validator.Errors);
@@ -61,7 +92,13 @@ public class CmsArticleController : CmsAdminBaseController
         cmsArticle.Type ??= 1;
         cmsArticle.Allowcomments ??= 1;
         cmsArticle.Status ??= 1;
-        return new CmsResult(CmsResultConstant.SUCCESS, await _service.InsertSelectiveAsync(cmsArticle));
+        var count = await _service.InsertSelectiveAsync(cmsArticle);
+        if (syncRelations == 1 && cmsArticle.ArticleId > 0)
+        {
+            await _service.SyncCategoriesAsync(cmsArticle.ArticleId, categoryIds);
+            await _service.SyncTagsAsync(cmsArticle.ArticleId, tagIds);
+        }
+        return new CmsResult(CmsResultConstant.SUCCESS, count);
     }
 
     [HttpGet("/manage/article/delete/{ids}")]
@@ -78,12 +115,18 @@ public class CmsArticleController : CmsAdminBaseController
     [HttpPost("/manage/article/update/{id:int}")]
     [RequiresPermissions("cms:article:update")]
     [ApiOperation("修改文章")]
-    public async Task<object> Update(int id, CmsArticle cmsArticle)
+    public async Task<object> Update(int id, CmsArticle cmsArticle, int[] categoryIds = null, int[] tagIds = null, int syncRelations = 0)
     {
         var validator = new Validator().Length(cmsArticle.Title, 1, 200, "标题");
         if (!validator.IsSuccess) return new CmsResult(CmsResultConstant.INVALID_LENGTH, validator.Errors);
         cmsArticle.ArticleId = id;
-        return new CmsResult(CmsResultConstant.SUCCESS, await _service.UpdateByPrimaryKeySelectiveAsync(cmsArticle));
+        var count = await _service.UpdateByPrimaryKeySelectiveAsync(cmsArticle);
+        if (syncRelations == 1)
+        {
+            await _service.SyncCategoriesAsync(id, categoryIds);
+            await _service.SyncTagsAsync(id, tagIds);
+        }
+        return new CmsResult(CmsResultConstant.SUCCESS, count);
     }
 }
 

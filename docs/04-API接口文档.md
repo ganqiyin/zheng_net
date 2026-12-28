@@ -206,6 +206,14 @@ Location: /manage/index?upms_code=eb4c7333-9a87-4074-831a-c4f44b890df3&upms_user
 | `tag` | `name` 1~20 | `ctime`、`orders`=当前毫秒，`type` 缺省 1 |
 | `topic` | `title` 1~100 | `ctime`=当前毫秒 |
 
+文章类目/标签关联（CMS 扩展）：
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/manage/article/relations/{id}` | `cms:article:read` | 返回 `{ article, categories, tags, categoryIds, tagIds }`；`id=0` 时 `article=null`、已选数组为空，用于新增页回显 |
+| POST | `/manage/article/create` / `/manage/article/update/{id}` | `cms:article:create` / `cms:article:update` | 在原有表单字段外可提交多值 `categoryIds`、`tagIds` 与 `syncRelations=1`；`syncRelations=1` 时先清空后重建该文章的类目/标签关联（未传数组视为清空） |
+| GET | `/manage/article/delete/{ids}` | `cms:article:delete` | 删除文章时同步清理 `cms_article_category` 与 `cms_article_tag` 关联 |
+
 菜单上下移：
 
 | 方法 | 路径 | 权限 | 说明 |

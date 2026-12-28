@@ -443,10 +443,50 @@ async function renderUserPermissions(id, type = 1) {
     saveAssignment(`/manage/user/permission/${id}`, 'datas=' + encodeURIComponent(JSON.stringify(datas)));
   });
 }
+async function renderArticleForm(mode, id) {
+  const data = await api(`/manage/article/relations/${mode === 'create' ? 0 : id}`);
+  const record = mode === 'create' ? null : (data.article || {});
+  const fields = FIELDS.article || [];
+  const inputs = fields.map(f => {
+    const val = record ? record[f] : '';
+    const disabled = mode === 'update' && HIDDEN_FIELDS.includes(f);
+    if (LONG_FIELDS.includes(f)) {
+      return `<div class="field"><label>${esc(LABELS[f] || f)}</label><textarea name="${f}" ${disabled ? 'disabled' : ''}>${esc(val)}</textarea></div>`;
+    }
+    return `<div class="field"><label>${esc(LABELS[f] || f)}</label><input name="${f}" value="${esc(val)}" ${disabled ? 'disabled' : ''}></div>`;
+  }).join('');
+  const selectedCats = new Set((data.categoryIds || []).map(Number));
+  const selectedTags = new Set((data.tagIds || []).map(Number));
+  const catChecks = (data.categories || []).map(c => `<label style="display:inline-block;margin:4px 14px 4px 0"><input type="checkbox" name="categoryIds" value="${c.categoryId}" ${selectedCats.has(c.categoryId) ? 'checked' : ''}> ${esc(c.name)} <span class="badge">#${c.categoryId}</span></label>`).join('') || '<span class="msg-inline">暂无类目</span>';
+  const tagChecks = (data.tags || []).map(t => `<label style="display:inline-block;margin:4px 14px 4px 0"><input type="checkbox" name="tagIds" value="${t.tagId}" ${selectedTags.has(t.tagId) ? 'checked' : ''}> ${esc(t.name)} <span class="badge">#${t.tagId}</span></label>`).join('') || '<span class="msg-inline">暂无标签</span>';
+  const action = mode === 'create' ? '/manage/article/create' : `/manage/article/update/${id}`;
+  shell('article', `文章管理 · ${mode === 'create' ? '新增' : '编辑 #' + id}`,
+    `<div class="card" style="max-width:720px"><form id="editForm" action="${action}" method="post">
+      <input type="hidden" name="syncRelations" value="1">${inputs}
+      <div class="field"><label>关联类目</label><div>${catChecks}</div></div>
+      <div class="field"><label>关联标签</label><div>${tagChecks}</div></div>
+      <div class="actions" style="margin-top:12px"><button class="btn" type="submit">保存</button>
+      <a class="btn ghost" href="/manage/article/index">返回列表</a></div>
+      <div class="msg" id="formMsg"></div></form></div>`);
+  document.getElementById('editForm').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const msg = document.getElementById('formMsg');
+    msg.textContent = '';
+    const fd = new FormData(ev.target);
+    const res = await api(action, { method: 'POST', body: fd });
+    if (res && res.code === 1) {
+      location.href = '/manage/article/index';
+    } else {
+      msg.textContent = (res && res.message ? res.message : '保存失败') + (res && res.data ? '：' + JSON.stringify(res.data) : '');
+    }
+  });
+}
 async function renderAdmin() {
   const path = location.pathname;
   if (path === '/manage/index' || path === '/manage' || path === '/') return renderDashboard();
-  let m = path.match(/^\/manage\/user\/organization\/(\d+)/);
+  let m = path.match(/^\/manage\/article\/(create|update\/(\d+))$/);
+  if (m) return renderArticleForm(m[1] === 'create' ? 'create' : 'update', m[2] || null);
+  m = path.match(/^\/manage\/user\/organization\/(\d+)/);
   if (m) return renderUserOrganizations(m[1]);
   m = path.match(/^\/manage\/user\/role\/(\d+)/);
   if (m) return renderUserRoles(m[1]);
