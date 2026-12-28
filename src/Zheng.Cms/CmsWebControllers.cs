@@ -183,10 +183,20 @@ public abstract class CmsWebBaseController : ControllerBase
         var related = article == null
             ? new List<CmsArticle>()
             : await ArticleService.SelectRelatedArticlesAsync(articleId, system?.SystemId);
+        CmsArticle prev = null, next = null;
+        if (article != null && article.SystemId.HasValue)
+        {
+            var sid = article.SystemId.Value;
+            var siblings = await ArticleService.SelectListAsync(a => a.Status == 1 && a.SystemId == sid, "ctime", "asc");
+            var idx = siblings.FindIndex(a => a.ArticleId == article.ArticleId);
+            if (idx > 0) prev = siblings[idx - 1];
+            if (idx >= 0 && idx < siblings.Count - 1) next = siblings[idx + 1];
+        }
         return new ArticlePageData
         {
             Article = article, System = system, Comments = comments,
-            HotArticles = hot, RelatedArticles = related
+            HotArticles = hot, RelatedArticles = related,
+            PrevArticle = prev, NextArticle = next
         };
     }
 

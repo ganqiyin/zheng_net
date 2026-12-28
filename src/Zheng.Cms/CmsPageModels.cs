@@ -48,7 +48,7 @@ public class TagPageData
     public int Rows { get; set; }
 }
 
-/// <summary>文章/问答详情页数据：JSON 字段保持 article/system/comments，并附带热门文章 hotArticles 与相关文章 relatedArticles</summary>
+/// <summary>文章/问答详情页数据：JSON 字段保持 article/system/comments，并附带热门文章 hotArticles、相关文章 relatedArticles 与上一篇/下一篇</summary>
 public class ArticlePageData
 {
     public CmsArticle Article { get; set; }
@@ -56,6 +56,8 @@ public class ArticlePageData
     public List<CmsComment> Comments { get; set; }
     public List<CmsArticle> HotArticles { get; set; }
     public List<CmsArticle> RelatedArticles { get; set; }
+    public CmsArticle PrevArticle { get; set; }
+    public CmsArticle NextArticle { get; set; }
 }
 
 /// <summary>搜索结果页数据：JSON 字段保持 keyword/articles/total/page/rows</summary>

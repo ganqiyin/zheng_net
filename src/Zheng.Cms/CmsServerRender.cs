@@ -184,10 +184,18 @@ public static class CmsServerRender
         var relatedHtml = related.Length > 0
             ? $"<div class=\"card\"><div class=\"side-title\">相关文章</div><ul class=\"side-list\">{related}</ul></div>"
             : "";
+        var nav = new StringBuilder();
+        if (data.PrevArticle != null)
+            nav.Append($"<a class=\"btn\" href=\"{ArticleUrl(code, data.PrevArticle.ArticleId)}\">上一篇：{E(data.PrevArticle.Title)}</a> ");
+        if (data.NextArticle != null)
+            nav.Append($"<a class=\"btn\" href=\"{ArticleUrl(code, data.NextArticle.ArticleId)}\">下一篇：{E(data.NextArticle.Title)}</a>");
+        var navHtml = nav.Length > 0
+            ? $"<div class=\"card\"><div class=\"side-title\">上一篇 / 下一篇</div><div>{nav}</div></div>"
+            : "";
         return $"<div><div class=\"card\"><h1 class=\"article-title\">{E(a.Title)}</h1>" +
                $"<div class=\"meta\"><span>作者：{E(a.Author ?? "-")}</span><span>{E(FmtTime(a.Ctime))}</span>" +
                $"<span>阅读：{a.Readnumber}</span>{from}</div>" +
-               $"<div class=\"article-body\">{a.Content}</div></div>" +
+               $"<div class=\"article-body\">{a.Content}</div></div>{navHtml}" +
                $"<div class=\"card\"><h3 style=\"margin:0 0 8px;font-size:16px\">{heading}（{(data.Comments ?? new List<CmsComment>()).Count}）</h3>" +
                $"{commentHtml}<form class=\"comment-form\" id=\"commentForm\" style=\"margin-top:14px\">" +
                $"<textarea name=\"content\" placeholder=\"写下你的{(isQa ? "回答" : "评论")}...\" required></textarea>" +

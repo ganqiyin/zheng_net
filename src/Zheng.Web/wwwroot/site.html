@@ -191,11 +191,15 @@ async function renderDetail(sys, id){
   const label = sys === 'qa' ? '回答问题' : '发表评论';
   const related = (data.relatedArticles || []).map(r => `<li><a href="${articleUrl(sys, r.articleId)}">${esc(r.title)}</a></li>`).join('');
   const relatedCard = related ? `<div class="card"><div class="side-title">相关文章</div><ul class="side-list">${related}</ul></div>` : '';
+  const navLinks = [];
+  if (data.prevArticle) navLinks.push(`<a class="btn" href="${articleUrl(sys, data.prevArticle.articleId)}">上一篇：${esc(data.prevArticle.title)}</a>`);
+  if (data.nextArticle) navLinks.push(`<a class="btn" href="${articleUrl(sys, data.nextArticle.articleId)}">下一篇：${esc(data.nextArticle.title)}</a>`);
+  const navCard = navLinks.length ? `<div class="card"><div class="side-title">上一篇 / 下一篇</div><div>${navLinks.join(' ')}</div></div>` : '';
   layout(`<div><div class="card">
       <h1 class="article-title">${esc(a.title)}</h1>
       <div class="meta"><span>作者：${esc(a.author || '-')}</span><span>${fmtTime(a.ctime)}</span><span>阅读：${esc(a.readnumber ?? 0)}</span>${a.fromurl ? `<span>来源：${esc(a.fromurl)}</span>` : ''}</div>
       <div class="article-body">${a.content || ''}</div>
-    </div>
+    </div>${navCard}
     <div class="card"><h3 style="margin:0 0 8px;font-size:16px">${sys === 'qa' ? '回答' : '评论'}（${(data.comments||[]).length}）</h3>
       ${comments}
       <form class="comment-form" id="commentForm" style="margin-top:14px">

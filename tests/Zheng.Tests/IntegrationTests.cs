@@ -132,6 +132,11 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
             Assert.Equal(1, item.GetProperty("systemId").GetInt32());
             Assert.Equal(1, item.GetProperty("status").GetInt32());
         }
+
+        // 上一篇/下一篇：同系统已发布文章按 ctime 升序相邻（文章 8 前后分别为文章 5 与文章 9）
+        var news8 = await ReadJsonAsync(await client.GetAsync("/news/article/8?format=json"));
+        Assert.Equal(5, news8.GetProperty("prevArticle").GetProperty("articleId").GetInt32());
+        Assert.Equal(9, news8.GetProperty("nextArticle").GetProperty("articleId").GetInt32());
     }
 
     [Fact]
@@ -345,6 +350,12 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
         Assert.Contains("id=\"commentForm\"", articleHtml);
         Assert.Contains("相关文章", articleHtml);
         Assert.Contains("/blog/details/20", articleHtml);
+        var newsDetailHtml = await HtmlAsync("/news/article/8");
+        Assert.Contains("上一篇 / 下一篇", newsDetailHtml);
+        Assert.Contains("上一篇：", newsDetailHtml);
+        Assert.Contains("下一篇：", newsDetailHtml);
+        Assert.Contains("/news/article/5", newsDetailHtml);
+        Assert.Contains("/news/article/9", newsDetailHtml);
         Assert.DoesNotContain("加载中...", articleHtml);
         Assert.Contains("java开发笔记", searchHtml);
         Assert.Contains("共 1 条结果", searchHtml);
