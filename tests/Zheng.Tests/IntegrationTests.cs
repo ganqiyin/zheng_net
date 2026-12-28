@@ -395,7 +395,9 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
         using var factory = new ZhengWebFactory(new Dictionary<string, string>
         {
             ["Zheng:Security:LoginPermitLimit"] = "2",
-            ["Zheng:Security:LoginRateLimitWindowSeconds"] = "60"
+            ["Zheng:Security:LoginRateLimitWindowSeconds"] = "60",
+            ["Zheng:Security:CommentPermitLimit"] = "2",
+            ["Zheng:Security:CommentRateLimitWindowSeconds"] = "60"
         });
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
@@ -430,6 +432,34 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
         var json = await ReadJsonAsync(limitedRes);
         Assert.Equal(429, json.GetProperty("code").GetInt32());
         Assert.Equal("too many login attempts", json.GetProperty("message").GetString());
+
+        // 评论提交限流：同一 IP 前 2 条成功，第 3 条返回 429
+        for (var i = 0; i < 2; i++)
+        {
+            using var allowedComment = new HttpRequestMessage(HttpMethod.Post, "/blog/comment/20")
+            {
+                Content = new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["content"] = $"限流测试评论 {i} " + Guid.NewGuid().ToString("N")
+                })
+            };
+            var res = await client.SendAsync(allowedComment);
+            Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+            var okJson = await ReadJsonAsync(res);
+            Assert.Equal(1, okJson.GetProperty("code").GetInt32());
+        }
+        using var limitedComment = new HttpRequestMessage(HttpMethod.Post, "/blog/comment/20")
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["content"] = "限流测试评论 " + Guid.NewGuid().ToString("N")
+            })
+        };
+        var limitedCommentRes = await client.SendAsync(limitedComment);
+        Assert.Equal((HttpStatusCode)429, limitedCommentRes.StatusCode);
+        var commentJson = await ReadJsonAsync(limitedCommentRes);
+        Assert.Equal(429, commentJson.GetProperty("code").GetInt32());
+        Assert.Equal("too many comment submissions", commentJson.GetProperty("message").GetString());
     }
 
     [Fact]

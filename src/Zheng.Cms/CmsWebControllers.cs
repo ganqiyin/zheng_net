@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Linq.Expressions;
 using System.Net;
 using System.Text.RegularExpressions;
@@ -276,6 +277,7 @@ public class BlogController : CmsWebBaseController
         => ArticlePageOrJsonAsync(Code, articleId, "博客文章");
 
     [HttpPost("/blog/comment/{articleId:int}")]
+    [EnableRateLimiting("comment")]
     public Task<object> Comment(int articleId, CmsComment cmsComment)
         => AddCommentAsync(Code, articleId, cmsComment);
 }
@@ -305,6 +307,7 @@ public class NewsController : CmsWebBaseController
         => ArticlePageOrJsonAsync(Code, articleId, "资讯文章");
 
     [HttpPost("/news/comment/{articleId:int}")]
+    [EnableRateLimiting("comment")]
     public Task<object> Comment(int articleId, CmsComment cmsComment)
         => AddCommentAsync(Code, articleId, cmsComment);
 }
@@ -334,6 +337,7 @@ public class QaController : CmsWebBaseController
         => ArticlePageOrJsonAsync(Code, articleId, "问答");
 
     [HttpPost("/qa/answer/{articleId:int}")]
+    [EnableRateLimiting("comment")]
     public Task<object> Answer(int articleId, CmsComment cmsComment)
         => AddCommentAsync(Code, articleId, cmsComment);
 }

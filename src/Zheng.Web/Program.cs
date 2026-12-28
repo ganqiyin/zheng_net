@@ -102,6 +102,12 @@ if (int.TryParse(builder.Configuration["Zheng:Security:LoginPermitLimit"], out v
 var loginWindowSeconds = 60;
 if (int.TryParse(builder.Configuration["Zheng:Security:LoginRateLimitWindowSeconds"], out var configuredLoginWindow) && configuredLoginWindow > 0)
     loginWindowSeconds = configuredLoginWindow;
+var commentPermitLimit = 10;
+if (int.TryParse(builder.Configuration["Zheng:Security:CommentPermitLimit"], out var configuredCommentLimit) && configuredCommentLimit > 0)
+    commentPermitLimit = configuredCommentLimit;
+var commentWindowSeconds = 60;
+if (int.TryParse(builder.Configuration["Zheng:Security:CommentRateLimitWindowSeconds"], out var configuredCommentWindow) && configuredCommentWindow > 0)
+    commentWindowSeconds = configuredCommentWindow;
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = 429;
@@ -126,10 +132,44 @@ builder.Services.AddRateLimiter(options =>
             AutoReplenishment = true
         });
     });
+    // 评论/回答提交限流：按客户端 IP 固定窗口，默认每分钟 10 次；Redis 会话模式下多实例共享额度
+    options.AddPolicy("comment", httpContext =>
+    {
+        var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var partitionKey = "comment:" + ip;
+        if (redisMultiplexer != null)
+        {
+            return RateLimitPartition.Get(partitionKey, _ =>
+                new RedisFixedWindowRateLimiter(
+                    redisMultiplexer.GetDatabase(),
+                    keyPrefix + "ratelimit:comment:" + ip,
+                    commentPermitLimit,
+                    TimeSpan.FromSeconds(commentWindowSeconds)));
+        }
+        return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = commentPermitLimit,
+            Window = TimeSpan.FromSeconds(commentWindowSeconds),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        });
+    });
     options.OnRejected = async (context, cancellationToken) =>
     {
         context.HttpContext.Response.StatusCode = 429;
         context.HttpContext.Response.ContentType = "application/json; charset=utf-8";
+        var policy = context.HttpContext.GetEndpoint()?.Metadata
+            .GetMetadata<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()?.PolicyName;
+        if (policy == "comment")
+        {
+            await context.HttpContext.Response.WriteAsJsonAsync(new
+            {
+                code = 429,
+                message = "too many comment submissions",
+                data = $"comment rate limit: {commentPermitLimit} per {commentWindowSeconds}s"
+            }, cancellationToken);
+            return;
+        }
         await context.HttpContext.Response.WriteAsJsonAsync(new
         {
             code = 429,
