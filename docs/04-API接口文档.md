@@ -29,6 +29,8 @@
 | POST | `/sso/code` | `code` | 校验一次性 code 是否有效 |
 | GET | `/sso/logout` | - | 注销会话并清除 Cookie，302 到 Referer 或 `/` |
 
+登录成功、登录失败（帐号不存在/密码错误/帐号已锁定）与退出登录均写入 `upms_log`（`description` 为 `登录成功`/`登录失败`/`退出登录`，`parameter` 仅包含 `username` 与失败原因，不记录密码），可在后台操作日志接口按关键字检索。
+
 结果码（`UpmsResultConstant`）：`0 failed`、`1 success`、`10001 Invalid length`、`10101..10105` 登录校验失败；`data` 为中文提示，如 `密码错误！`、`帐号不存在！`、`帐号已锁定！`。
 
 登录示例：

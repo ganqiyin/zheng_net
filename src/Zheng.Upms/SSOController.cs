@@ -43,6 +43,33 @@ public class SSOController : ControllerBase
         return null;
     }
 
+    /// <summary>记录登录/退出操作到 upms_log，日志失败不影响登录流程</summary>
+    private async Task WriteLoginLogAsync(string description, string username, string parameter, string result, long startTime)
+    {
+        try
+        {
+            await _upmsApiService.InsertUpmsLogSelectiveAsync(new Zheng.Data.Entities.UpmsLog
+            {
+                Description = description,
+                Username = username,
+                StartTime = startTime,
+                SpendTime = (int)(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - startTime),
+                BasePath = RequestUtil.GetBasePath(Request),
+                Ip = RequestUtil.GetIpAddr(HttpContext),
+                Method = Request.Method,
+                Parameter = parameter,
+                UserAgent = Request.Headers["User-Agent"].FirstOrDefault(),
+                Uri = Request.Path,
+                Url = $"{RequestUtil.GetBasePath(Request)}{Request.Path}{Request.QueryString}",
+                Result = result
+            });
+        }
+        catch
+        {
+            // 日志记录失败不影响登录/退出
+        }
+    }
+
     [HttpGet("/sso/index")]
     [ApiOperation("认证中心首页")]
     public async Task<IActionResult> Index(string appid, string backurl)
@@ -85,6 +112,7 @@ public class SSOController : ControllerBase
         var password = await ParamAsync("password");
         var rememberMe = await ParamAsync("rememberMe");
         var backurl = await ParamAsync("backurl");
+        var startTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
         if (string.IsNullOrWhiteSpace(username))
             return Ok(new UpmsResult(UpmsResultConstant.EMPTY_USERNAME, "帐号不能为空！"));
@@ -100,10 +128,13 @@ public class SSOController : ControllerBase
             switch (status)
             {
                 case LoginStatus.InvalidUsername:
+                    await WriteLoginLogAsync("登录失败", username, $"username={username}&reason=帐号不存在", "帐号不存在！", startTime);
                     return Ok(new UpmsResult(UpmsResultConstant.INVALID_USERNAME, "帐号不存在！"));
                 case LoginStatus.InvalidPassword:
+                    await WriteLoginLogAsync("登录失败", username, $"username={username}&reason=密码错误", "密码错误！", startTime);
                     return Ok(new UpmsResult(UpmsResultConstant.INVALID_PASSWORD, "密码错误！"));
                 case LoginStatus.LockedAccount:
+                    await WriteLoginLogAsync("登录失败", username, $"username={username}&reason=帐号已锁定", "帐号已锁定！", startTime);
                     return Ok(new UpmsResult(UpmsResultConstant.INVALID_ACCOUNT, "帐号已锁定！"));
             }
 
@@ -125,6 +156,7 @@ public class SSOController : ControllerBase
                 new AuthenticationProperties { IsPersistent = remember, ExpiresUtc = DateTimeOffset.UtcNow.AddDays(RememberMeDays) });
 
             _sessionStore.IssueCode(sessionId, (int)(SessionTimeoutMs / 1000));
+            await WriteLoginLogAsync("登录成功", username, $"username={username}", "success", startTime);
         }
 
         if (string.IsNullOrWhiteSpace(backurl))
@@ -149,9 +181,13 @@ public class SSOController : ControllerBase
     [ApiOperation("退出登录")]
     public async Task<IActionResult> Logout()
     {
+        var startTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var username = User.Identity?.Name;
         var sessionId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (!string.IsNullOrEmpty(sessionId)) _sessionStore.Remove(sessionId);
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        if (!string.IsNullOrEmpty(username))
+            await WriteLoginLogAsync("退出登录", username, $"username={username}", "success", startTime);
         var redirectUrl = Request.Headers["Referer"].FirstOrDefault() ?? "/";
         return Redirect(redirectUrl);
     }

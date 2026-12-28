@@ -458,6 +458,14 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
         var index = await client.GetAsync("/manage/menu/index");
         Assert.Equal(HttpStatusCode.OK, index.StatusCode);
         Assert.Contains("管理后台", await index.Content.ReadAsStringAsync());
+
+        // 登录操作写入 upms_log，可在操作日志接口检索
+        using var logReq = Ajax(HttpMethod.Get, "/manage/log/list?search=" + Uri.EscapeDataString("登录成功") + "&limit=5");
+        var logRes = await client.SendAsync(logReq);
+        Assert.Equal(HttpStatusCode.OK, logRes.StatusCode);
+        var logs = await ReadJsonAsync(logRes);
+        Assert.True(logs.GetProperty("total").GetInt32() >= 1);
+        Assert.Contains("登录成功", logs.GetProperty("rows")[0].GetProperty("description").GetString());
     }
 
     [Fact]
