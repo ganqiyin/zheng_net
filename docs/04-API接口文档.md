@@ -12,7 +12,7 @@
 `code=1` 表示成功，`code=0` 表示业务失败，`401` 未登录，`403` 无权限，`500` 服务器异常（`code=0`，`message` 为异常信息）。
 
 - **分页列表响应**：`{ "rows": [ ... ], "total": 100 }`。
-- **分页请求参数**：`offset`（默认 0）、`limit`（默认 10）、`sort`（实体属性名或下划线列名）、`order`（`asc` / `desc`）。
+- **分页请求参数**：`offset`（默认 0，负数按 0 处理）、`limit`（默认 10，≤0 按 10 处理，上限 1000，超过按 1000 截断）、`sort`（实体属性名或下划线列名）、`order`（`asc` / `desc`）。
 - **请求编码**：与原 Spring MVC 表单提交一致，参数使用 `application/x-www-form-urlencoded` 或 query string（POST 创建/更新、权限分配、SSO 登录等）；`POST /message/publish` 使用 `application/json`。批量 ID 路径参数 `{ids}` 支持 `1-2-3`（原项目格式）与 `1,2,3`。
 - **认证方式**：Cookie `zheng-upms-server-session-id`（登录 `/sso/login` 后由服务端签发，HttpOnly）。需登录的接口未登录时返回 `401 {"code":401,"message":"未登录","data":null}`；AJAX 请求（带 `X-Requested-With: XMLHttpRequest` 或 `Accept: application/json`）直接返回 JSON，普通浏览器 GET 访问会 302 跳转 `/sso/login`。
 - **权限校验**：后台接口带权限标识，用户不具备对应权限时返回 `403 {"code":403,"message":"无权限","data":"权限值"}`。

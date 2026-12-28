@@ -72,6 +72,7 @@ public abstract class BaseService<TEntity> where TEntity : class
     {
         if (offset < 0) offset = 0;
         if (limit <= 0) limit = 10;
+        if (limit > 1000) limit = 1000;
         var query = Set.AsNoTracking().AsQueryable();
         if (where != null) query = query.Where(where);
         query = ApplySort(query, sort, order);

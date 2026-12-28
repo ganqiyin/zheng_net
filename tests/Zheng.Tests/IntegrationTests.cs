@@ -484,6 +484,14 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
         Assert.False(adminRow.TryGetProperty("password", out _));
         Assert.False(adminRow.TryGetProperty("salt", out _));
 
+        // 分页参数保护：负 offset 归零、超大 limit 截断为 1000，接口正常返回
+        using var cappedReq = Ajax(HttpMethod.Get, "/manage/user/list?offset=-5&limit=99999");
+        var cappedRes = await client.SendAsync(cappedReq);
+        Assert.Equal(HttpStatusCode.OK, cappedRes.StatusCode);
+        var capped = await ReadJsonAsync(cappedRes);
+        Assert.True(capped.GetProperty("total").GetInt32() >= 2);
+        Assert.True(capped.GetProperty("rows").GetArrayLength() >= 2);
+
         // 管理页面路径返回内置 SPA HTML
         var index = await client.GetAsync("/manage/menu/index");
         Assert.Equal(HttpStatusCode.OK, index.StatusCode);
