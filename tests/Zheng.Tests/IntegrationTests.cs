@@ -261,6 +261,7 @@ public class IntegrationTests : IClassFixture<ZhengWebFactory>
         Assert.Equal("ok", healthJson.GetProperty("status").GetString());
         Assert.Equal(".NET 10", healthJson.GetProperty("framework").GetString());
         Assert.Equal("ok", healthJson.GetProperty("database").GetString());
+        Assert.Equal("Sqlite", healthJson.GetProperty("provider").GetString());
         Assert.False(string.IsNullOrEmpty(healthJson.GetProperty("version").GetString()));
         Assert.True(healthJson.GetProperty("uptimeSeconds").GetInt64() >= 0);
 

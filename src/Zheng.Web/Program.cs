@@ -308,11 +308,14 @@ app.MapGet("/health", async (ZhengDbContext db) =>
     try { databaseOk = await db.Database.CanConnectAsync(); }
     catch { databaseOk = false; }
     var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "";
+    var provider = builder.Configuration["Database:Provider"];
+    if (string.IsNullOrWhiteSpace(provider)) provider = "Sqlite";
     return Results.Ok(new
     {
         status = databaseOk ? "ok" : "degraded",
         framework = ".NET 10",
         database = databaseOk ? "ok" : "unavailable",
+        provider,
         version,
         uptimeSeconds = (long)(DateTimeOffset.UtcNow - appStartedAt).TotalSeconds
     });
